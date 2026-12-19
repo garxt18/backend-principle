@@ -4,10 +4,15 @@ A free, multi-user platform for becoming a production-ready Java backend enginee
 Built **with** the stack it teaches: Java 21, Spring Boot 4, PostgreSQL, Spring Security (JWT), Flyway, React +
 TypeScript, Docker and GitHub Actions.
 
-The app has two separate parts. The home page shows them as two big buttons right under the hero, and each opens its own page:
+The home page has two big buttons right under the hero, each opening its own page with the same layout
+(overview on top, that track's levels below), and the Backend Playground below them:
 
-- **Java & Spring Boot** (`/java`) - your roadmap and progress on one page.
+- **Java & Spring Boot** (`/java`) - the three playlist levels: Java Basics, Advanced Java, Spring Boot.
+- **Backend Roadmap** (`/roadmap`) - every other level, from Git and APIs to system design and Kubernetes.
 - **Backend Playground** (`/playground`) - the Rebuild Lab for studying real codebases.
+
+Only the email in `APP_ADMIN_EMAIL` is an admin: an existing account with that email is promoted on startup,
+and if it does not exist yet it becomes admin when it signs up (email or Google). Everyone else is a normal user.
 
 | Feature | What it does |
 |---|---|

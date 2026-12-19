@@ -2,6 +2,7 @@ import { clsx } from 'clsx';
 import {
   Code2,
   Coffee,
+  Server,
   FolderGit2,
   LogOut,
   Menu,
@@ -20,6 +21,7 @@ import { Button } from '../ui';
 
 const LINKS = [
   { to: '/java', label: 'Java & Spring Boot', icon: Coffee },
+  { to: '/roadmap', label: 'Backend Roadmap', icon: Server },
   { to: '/playground', label: 'Playground', icon: FolderGit2 },
 ];
 

@@ -7,6 +7,7 @@ import com.backendprinciple.playground.user.User;
 import com.backendprinciple.playground.user.UserDto;
 import com.backendprinciple.playground.user.UserRepository;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,9 +21,13 @@ public class AuthService {
     private final RefreshTokenService refreshTokens;
     /** Hash of a random string: used to spend the same CPU time when the email does not exist. */
     private final String dummyHash;
+    /** APP_ADMIN_EMAIL: the one address that becomes an admin, however it signs up (email or Google). */
+    private final String adminEmail;
 
     public AuthService(UserRepository users, PasswordEncoder passwordEncoder,
-                       TokenService tokenService, RefreshTokenService refreshTokens) {
+                       TokenService tokenService, RefreshTokenService refreshTokens,
+                       @Value("${app.admin.email:}") String adminEmail) {
+        this.adminEmail = adminEmail == null || adminEmail.isBlank() ? "" : User.normalizeEmail(adminEmail);
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
@@ -40,12 +45,17 @@ public class AuthService {
         if (users.existsByEmail(normalized)) {
             throw ApiException.conflict("An account with this email already exists");
         }
-        User user = new User(normalized, passwordEncoder.encode(password), displayName, Role.USER);
+        User user = new User(normalized, passwordEncoder.encode(password), displayName, roleFor(normalized));
         if (language != null) {
             user.setPreferredLanguage(language);
         }
         users.save(user);
         return startSession(user);
+    }
+
+    /** Everyone signs up as USER, except the address configured in APP_ADMIN_EMAIL. */
+    private Role roleFor(String normalizedEmail) {
+        return !adminEmail.isEmpty() && adminEmail.equals(normalizedEmail) ? Role.ADMIN : Role.USER;
     }
 
     @Transactional
@@ -90,7 +100,7 @@ public class AuthService {
                 user.linkGoogle(subject, unusablePasswordHash());
                 refreshTokens.revokeAllForUser(user.getId());
             } else {
-                user = new User(normalized, unusablePasswordHash(), displayNameFor(name, normalized), Role.USER);
+                user = new User(normalized, unusablePasswordHash(), displayNameFor(name, normalized), roleFor(normalized));
                 user.linkGoogle(subject, user.getPasswordHash());
                 users.save(user);
             }

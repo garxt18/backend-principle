@@ -8,13 +8,14 @@ import { useAuth } from '../../lib/auth';
 import { followedFor, isYoutube, levelLinks, topicLinks, watchFor } from '../../lib/learn';
 import { useAddLink, useDeleteLink, useFollow, useMyResources, useProgress, useRoadmap, useSetTopicStatus } from '../../lib/queries';
 import { useToast } from '../../lib/toast';
+import { levelsOf, type TrackId } from '../../lib/tracks';
 import type { Level, MyLink, MyResources, Resource, Topic, TopicProgress, TopicStatus } from '../../lib/types';
 
 type LangFilter = 'ALL' | 'HI' | 'EN';
 const KIND: Record<string, string> = { PLAYLIST: 'Playlist', VIDEO: 'Video', CHANNEL: 'Channel', COURSE: 'Course', DOCS: 'Docs' };
 
-/** The full roadmap: every level as an accordion. Lives below the overview on the Java & Spring Boot page. */
-export function RoadmapLevels() {
+/** Every level of one track as an accordion. Lives below the overview on the track's page. */
+export function RoadmapLevels({ track }: { track: TrackId }) {
   const { user } = useAuth();
   const roadmap = useRoadmap();
   const progress = useProgress();
@@ -25,7 +26,7 @@ export function RoadmapLevels() {
 
   const byTopic = useMemo(() => new Map((progress.data?.topics ?? []).map((t) => [t.topicId, t])), [progress.data]);
 
-  // /java#level-3 (from the overview above) opens and scrolls to that level.
+  // #level-3 (from the overview above, or a link from the other track) opens and scrolls to that level.
   useEffect(() => {
     const m = /^#level-(\d+)$/.exec(location.hash);
     if (!m || !roadmap.data) return;
@@ -38,27 +39,21 @@ export function RoadmapLevels() {
   if (roadmap.isPending || progress.isPending) return <PageSkeleton />;
   if (roadmap.error || progress.error) return <ErrorState error={roadmap.error ?? progress.error} />;
 
-  const levels = roadmap.data!;
+  const levels = levelsOf(roadmap.data!, track);
   const summary = new Map(progress.data!.levels.map((l) => [l.levelId, l]));
   const toggle = (id: number) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   return (
     <>
-      <div className="page-header">
+      <div className="levels-head">
         <div>
-          <div className="eyebrow">Backend Engineering Roadmap 2026</div>
-          <h2>Roadmap</h2>
-          <p>Java and Spring Boot follow your two playlists lecture by lecture. For every other level, pick the resource you will follow - or add your own.</p>
+          <h2>Levels</h2>
+          <p className="small muted">{track === 'java' ? 'Each topic is one lecture of the playlist. Tick it when you have watched it and done the practice task.' : 'Pick the resource you will follow for each level, or add your own link.'}</p>
         </div>
         <div className="row">
-          <Chips<LangFilter> label="Resource language" value={lang} onChange={setLang} options={[{ value: 'ALL', label: 'All' }, { value: 'HI', label: 'Hindi' }, { value: 'EN', label: 'English' }]} />
+          {track === 'backend' && <Chips<LangFilter> label="Resource language" value={lang} onChange={setLang} options={[{ value: 'ALL', label: 'All' }, { value: 'HI', label: 'Hindi' }, { value: 'EN', label: 'English' }]} />}
           <Button variant="ghost" size="sm" onClick={() => setOpen(open.size ? new Set() : new Set(levels.map((l) => l.id)))}>{open.size ? 'Collapse all' : 'Expand all'}</Button>
         </div>
-      </div>
-
-      <div className="card" style={{ marginBottom: 16 }}>
-        <div className="row-between small"><span className="muted">Overall · {progress.data!.topicsDone} of {progress.data!.topicsTotal} topics</span><strong>{progress.data!.percent}%</strong></div>
-        <Progress value={progress.data!.percent} className="progress-thin" />
       </div>
 
       {levels.map((level) => {
