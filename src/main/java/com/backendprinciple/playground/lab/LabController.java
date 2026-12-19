@@ -4,6 +4,7 @@ import com.backendprinciple.playground.common.error.ApiException;
 import com.backendprinciple.playground.common.security.AuthUser;
 import com.backendprinciple.playground.common.security.CurrentUser;
 import com.backendprinciple.playground.lab.insight.ProjectInsights;
+import com.backendprinciple.playground.lab.insight.ProjectSymbols;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
@@ -35,8 +36,10 @@ public class LabController {
     private final LabService lab;
     private final LabSyncService sync;
     private final ZipProjectImporter importer;
+    private final LabAiService ai;
 
-    public LabController(LabService lab, LabSyncService sync, ZipProjectImporter importer) {
+    public LabController(LabService lab, LabSyncService sync, ZipProjectImporter importer, LabAiService ai) {
+        this.ai = ai;
         this.lab = lab;
         this.sync = sync;
         this.importer = importer;
@@ -46,6 +49,9 @@ public class LabController {
     }
 
     public record ProgressResponse(int linesCompleted) {
+    }
+
+    public record AiBody(@Size(max = LabAiService.MAX_CODE_CHARS * 2) String code, @Size(max = 200) String focus) {
     }
 
     public record NoteBody(@Size(max = 5000) String note) {
@@ -147,5 +153,24 @@ public class LabController {
     @GetMapping("/files/{id}/lines/{line}/explain")
     public LineExplainer.Explanation explain(@CurrentUser AuthUser me, @PathVariable UUID id, @PathVariable int line) {
         return lab.explain(me.id(), id, line);
+    }
+
+    /** Exported names and where the rest of the project uses them. */
+    @GetMapping("/files/{id}/symbols")
+    public ProjectSymbols.Symbols symbols(@CurrentUser AuthUser me, @PathVariable UUID id) {
+        return lab.symbols(me.id(), id);
+    }
+
+    /** Whether AI explanations are switched on, and how many the user has left today. */
+    @GetMapping("/ai/status")
+    public LabAiService.Status aiStatus(@CurrentUser AuthUser me) {
+        return ai.status(me.id());
+    }
+
+    /** A full AI explanation of a file (or the learner's edited version of it). */
+    @PostMapping("/files/{id}/ai-explain")
+    public LabAiService.AiExplanation aiExplain(@CurrentUser AuthUser me, @PathVariable UUID id,
+                                                @Valid @RequestBody AiBody body) {
+        return ai.explain(me.id(), id, body.code(), body.focus());
     }
 }

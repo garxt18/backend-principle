@@ -104,6 +104,13 @@
         </dependency>
 
         <!-- Tests -->
+        <!-- Optional AI explanations in the Rebuild Lab (only used when ANTHROPIC_API_KEY is set) -->
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>3.24.0</version>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

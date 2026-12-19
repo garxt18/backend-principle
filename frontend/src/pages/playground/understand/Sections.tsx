@@ -8,7 +8,7 @@ type I = Insights;
 
 const fileLink = (fileIds: Map<string, string>, path: string) => {
   const id = fileIds.get(path);
-  return id ? <Link className="link mono" to={`/playground/f/${id}`}>{path}</Link> : <span className="mono">{path}</span>;
+  return id ? <Link className="link mono" to={`/playground/s/${id}`}>{path}</Link> : <span className="mono">{path}</span>;
 };
 
 /** Overview: what it is built with, where it runs, which variables it needs and what must never reach GitHub. */
@@ -247,7 +247,7 @@ function FileGroups({ data, fileIds, sections, title }: { data: I; fileIds: Map<
           <div key={layer} className="file-group">
             <div className="fg-head"><span className="step-num">{i + 1}</span><strong>{layer}</strong><span className="tiny subtle">{list.length} file{list.length === 1 ? '' : 's'}</span></div>
             {list.map((f) => (
-              <Link key={f.id} to={`/playground/f/${fileIds.get(f.path) ?? f.id}`} className="fg-row">
+              <Link key={f.id} to={`/playground/s/${fileIds.get(f.path) ?? f.id}`} className="fg-row">
                 <span className="mono fg-path">{f.path}</span>
                 <span className="fg-sum">{f.summary}</span>
                 {f.uses.length > 0 && <span className="tiny subtle nowrap">uses {f.uses.length}</span>}

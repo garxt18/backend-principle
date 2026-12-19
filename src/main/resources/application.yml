@@ -95,6 +95,14 @@ app:
     max-files-per-project: ${LAB_MAX_FILES:1000}
     max-file-bytes: ${LAB_MAX_FILE_BYTES:200000}
     max-total-bytes: ${LAB_MAX_TOTAL_BYTES:20000000}
+    # Optional AI explanations in the study editor. With no key set they are off and the free
+    # rule-based explainer is used. Set ONE of the keys; AI_PROVIDER only matters if you set both.
+    ai:
+      provider: ${AI_PROVIDER:}
+      anthropic-key: ${ANTHROPIC_API_KEY:}
+      gemini-key: ${GEMINI_API_KEY:}
+      model: ${AI_MODEL:}
+      daily-limit: ${AI_DAILY_LIMIT:20}
 
 management:
   endpoints:

@@ -257,3 +257,25 @@ export interface Insights {
     edges: { from: string; to: string; kind: 'import' | 'http' | 'sql' | 'fk' | 'external' }[];
   };
 }
+
+export interface FileSymbols {
+  fileId: string;
+  exports: { name: string; kind: 'function' | 'class' | 'const' | 'type' | 'method'; line: number; usedIn: { id: string; path: string; lines: number[] }[] }[];
+  dependents: { id: string; path: string }[];
+}
+
+export interface AiStatus {
+  enabled: boolean;
+  provider: 'anthropic' | 'gemini' | null;
+  model: string | null;
+  dailyLimit: number;
+  usedToday: number;
+}
+
+export interface AiExplanation {
+  text: string;
+  provider: string;
+  model: string;
+  cached: boolean;
+  remainingToday: number;
+}

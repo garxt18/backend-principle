@@ -113,7 +113,7 @@ export function ArchitectureMap({ arch, endpoints, fileIds }: { arch: Arch; endp
       </div>
       {focus && (() => {
         const id = fileIds.get(focus);
-        return id ? <div className="arch-open"><span className="mono small">{focus}</span><Link className="btn btn-sm btn-primary" to={`/playground/f/${id}`}>Open this file</Link></div> : null;
+        return id ? <div className="arch-open"><span className="mono small">{focus}</span><Link className="btn btn-sm btn-primary" to={`/playground/s/${id}`}>Study this file</Link></div> : null;
       })()}
     </div>
   );
