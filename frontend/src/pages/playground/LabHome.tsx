@@ -22,11 +22,7 @@ export default function LabHome() {
         <div>
           <div className="eyebrow">Backend Playground · Rebuild Lab</div>
           <h1>Study any codebase, file by file</h1>
-          <p>Upload a Spring Boot or Next.js project. The Lab orders the files the way a senior engineer builds them and explains every line - what it does and why - while you retype it.</p>
-          <p className="small muted" style={{ marginTop: 6 }}>
-            <strong>Spring Boot:</strong> pom.xml → config → schema → entities → repositories → DTOs → services → controllers → tests → Docker<br />
-            <strong>Next.js:</strong> package.json → .env → Prisma schema → types & zod → data access → server actions → proxy → route handlers → components → pages
-          </p>
+          <p>Upload a project as a .zip - Spring Boot, Next.js, React + TypeScript, Node/Express or plain HTML. You get where it runs and how to deploy it, the database tables, every endpoint and who calls it, where AI is used, what each file does, and a map of how it all connects. Backend first, frontend last.</p>
         </div>
       </div>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(420px, 100%), 1fr))', alignItems: 'start' }}>
