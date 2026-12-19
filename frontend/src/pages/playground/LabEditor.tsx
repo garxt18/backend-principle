@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { ArrowLeft, ArrowRight, BookOpenText, ChevronDown, Eye, EyeOff, HelpCircle, Keyboard, ListTree, PartyPopper, RotateCcw, Search, SkipForward, Undo2, Wrench } from 'lucide-react';
+import { ArrowRight, BookOpenText, ChevronDown, Eye, EyeOff, HelpCircle, Keyboard, ListTree, PartyPopper, RotateCcw, Search, SkipForward, Undo2, Wrench } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Button, Chips, ErrorState, PageSkeleton, Progress } from '../../components/ui';
@@ -8,6 +8,7 @@ import { api } from '../../lib/api';
 import { keys } from '../../lib/queries';
 import { useToast } from '../../lib/toast';
 import type { Explanation, FileOutline, LabFile } from '../../lib/types';
+import { FileNav, trackListHref } from './FileNav';
 
 type Mode = 'type' | 'read';
 const normalize = (s: string) => s.trim().replace(/\s+/g, ' ');
@@ -123,13 +124,7 @@ function Editor({ file }: { file: LabFile }) {
 
   return (
     <div className="container page">
-      <div className="row-between" style={{ marginBottom: 14 }}>
-        <Link to={`/playground/p/${file.projectId}`} className="small muted row"><ArrowLeft size={14} /> Project overview</Link>
-        <div className="row">
-          {file.previousFileId && <Link to={`/playground/f/${file.previousFileId}`} className="btn btn-sm btn-ghost"><ArrowLeft size={14} /> Prev file</Link>}
-          {file.nextFileId && <Link to={`/playground/f/${file.nextFileId}`} className="btn btn-sm btn-outline">Next file <ArrowRight size={14} /></Link>}
-        </div>
-      </div>
+      <FileNav file={file} mode="type" />
       <div className="page-header" style={{ marginBottom: 16 }}>
         <div style={{ minWidth: 0 }}>
           <div className="row" style={{ marginBottom: 6 }}>
@@ -169,7 +164,7 @@ function Editor({ file }: { file: LabFile }) {
                 <div className="row" style={{ justifyContent: 'center' }}>
                   <Button variant="outline" onClick={() => { const s = skipBlank(0); setCursor(s); setSelected(s); }}><RotateCcw size={14} /> Retype in blind mode</Button>
                   {file.nextFileId ? <Link to={`/playground/f/${file.nextFileId}`} className="btn btn-primary">Next file <ArrowRight size={15} /></Link>
-                    : <Link to={`/playground/p/${file.projectId}`} className="btn btn-primary">Back to project</Link>}
+                    : <Link to={trackListHref(file.projectId, file.track)} className="btn btn-primary">Back to the file list</Link>}
                 </div>
               </div>
             ) : (

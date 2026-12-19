@@ -41,7 +41,8 @@ public final class ProjectInsights {
 
     public record Insights(String stack, String stackLabel, Map<String, Integer> languages, List<Service> services,
                            List<EnvVar> envVars, GitCheck git, Database database, List<Endpoint> endpoints,
-                           List<ApiCall> apiCalls, List<AiUse> ai, List<FileInfo> files, Architecture architecture) {
+                           List<ApiCall> apiCalls, List<AiUse> ai, List<FileInfo> files, Architecture architecture,
+                           List<ProjectFlows.Flow> flows) {
     }
 
     /** A platform the project runs on or talks to (Vercel, Render, Neon...), and how to work with it. */
@@ -110,19 +111,26 @@ public final class ProjectInsights {
         Map<String, Integer> languages = new TreeMap<>();
         sources.forEach(s -> languages.merge(language(s.path()), 1, Integer::sum));
 
+        // Tests often contain sample controllers, SQL and fetch calls in strings: leave them out of the picture.
+        List<Source> code = sources.stream().filter(s -> !isTest(s)).toList();
         List<EnvVar> envVars = envVars(sources);
         GitCheck git = git(sources);
-        Database database = database(sources, stack);
-        List<Endpoint> endpoints = endpoints(sources);
-        List<ApiCall> apiCalls = apiCalls(sources, endpoints);
-        List<AiUse> ai = aiUses(sources);
+        Database database = database(code, stack);
+        List<Endpoint> endpoints = endpoints(code);
+        List<ApiCall> apiCalls = apiCalls(code, endpoints);
+        List<AiUse> ai = aiUses(code);
         List<Service> services = services(sources, stack, envVars);
         Map<String, Set<String>> uses = dependencies(sources, byPath);
         List<FileInfo> files = fileInfos(sources, stack, endpoints, apiCalls, ai, database, uses);
         Architecture architecture = architecture(sources, stack, uses, apiCalls, database, ai);
 
+        List<ProjectFlows.Flow> flows = ProjectFlows.flows(code, endpoints, apiCalls, database, uses);
         return new Insights(stack.name(), stack.label(), languages, services, envVars, git, database, endpoints, apiCalls,
-                ai, files, architecture);
+                ai, files, architecture, flows);
+    }
+
+    static boolean isTest(Source s) {
+        return s.layer() == FileLayer.TEST || s.path().matches("(.*/)?(src/test/|__tests__/|tests?/).*") || s.path().matches(".*\\.(test|spec)\\.[jt]sx?$");
     }
 
     // =============================================================================================== env vars
@@ -505,7 +513,8 @@ public final class ProjectInsights {
     // =============================================================================================== endpoints
 
     private static final Pattern SPRING_CLASS_MAPPING = Pattern.compile("@RequestMapping\\s*\\(\\s*(?:value\\s*=\\s*|path\\s*=\\s*)?\"([^\"]*)\"");
-    private static final Pattern SPRING_METHOD_MAPPING = Pattern.compile("@(Get|Post|Put|Patch|Delete|Request)Mapping\\b(?:\\s*\\(([^)]*)\\))?[\\s\\S]*?\\b(\\w+)\\s*\\(");
+    private static final Pattern SPRING_METHOD_MAPPING = Pattern.compile("@(Get|Post|Put|Patch|Delete|Request)Mapping\\b(?:\\s*\\(([^)]*)\\))?"
+            + "(?:\\s*@\\w+(?:\\s*\\([^)]*\\))?)*\\s*(?:(?:public|protected|private|static|final)\\s+)*[\\w<>\\[\\],.? ]+?\\s+(\\w+)\\s*\\(");
     private static final Pattern EXPRESS_ROUTE = Pattern.compile("\\b(app|router|\\w+Router|server|fastify)\\.(get|post|put|patch|delete|all)\\s*\\(\\s*[`'\"]([^`'\"]+)[`'\"]");
     private static final Pattern EXPRESS_USE = Pattern.compile("\\.use\\(\\s*[`'\"](/[^`'\"]*)[`'\"]\\s*,\\s*(?:[\\w.]+\\s*,\\s*)*(\\w+)\\s*\\)");
     private static final Pattern NEST_CONTROLLER = Pattern.compile("@Controller\\(\\s*['\"]([^'\"]*)['\"]");

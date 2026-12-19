@@ -178,6 +178,15 @@ class ProjectInsightsTest {
             assertThat(e.from()).isEqualTo("src/pages/Passes.tsx");
             assertThat(e.to()).isEqualTo("table:passes");
         });
+
+        // No backend in between: the page talks to the database, guarded by row level security.
+        assertThat(in.flows()).anySatisfy(fl -> {
+            assertThat(fl.feature()).isEqualTo("Direct database calls");
+            assertThat(fl.path()).isEqualTo("passes");
+            assertThat(fl.participants()).extracting(ProjectFlows.Participant::kind).containsExactly("page", "db");
+            assertThat(fl.steps().getFirst().note()).contains("row level security");
+        });
+        assertThat(in.flows()).anySatisfy(fl -> assertThat(fl.feature()).isEqualTo("Edge functions"));
     }
 
     @Test
@@ -238,6 +247,14 @@ class ProjectInsightsTest {
             assertThat(fi.path()).endsWith("V1__tasks.sql");
             assertThat(fi.section()).isEqualTo("DATABASE");
         });
+
+        // The request flow: page -> controller -> service -> repository -> tasks table, and back.
+        ProjectFlows.Flow list = in.flows().stream().filter(fl -> fl.path().equals("/api/tasks") && fl.method().equals("GET")).findFirst().orElseThrow();
+        assertThat(list.feature()).isEqualTo("Tasks");
+        assertThat(list.participants()).extracting(ProjectFlows.Participant::label)
+                .containsExactly("Browser / client", "TaskController.list()", "TaskService", "TaskRepository", "PostgreSQL");
+        assertThat(list.steps()).extracting(st -> (st.reply() ? "<" : ">") + st.label())
+                .containsExactly(">GET /api/tasks", ">service.all()", ">repo.findAll()", ">SELECT tasks", "<rows", "<result", "<result", "<JSON response");
     }
 
     @Test
