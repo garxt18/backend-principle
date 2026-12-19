@@ -1,32 +1,31 @@
 import { clsx } from 'clsx';
-import { Bookmark, BookmarkCheck, CalendarClock, ExternalLink, Link2, ListVideo, Play, Plus, Star, Trash2, X } from 'lucide-react';
+import { Bookmark, BookmarkCheck, ExternalLink, Link2, ListVideo, Play, Plus, Star, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent, type MouseEvent } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Youtube } from '../components/icons';
-import { Accordion, Button, Check, Chips, ErrorState, Field, LangBadge, PageSkeleton, Progress } from '../components/ui';
-import { useAuth } from '../lib/auth';
-import { followedFor, isYoutube, levelLinks, topicLinks, watchFor } from '../lib/learn';
-import { useAddLink, useDeleteLink, useFollow, useMyResources, usePlannedDates, useProgress, useRoadmap, useSetTopicStatus } from '../lib/queries';
-import { formatDate, weekday } from '../lib/format';
-import { useToast } from '../lib/toast';
-import type { Level, MyLink, MyResources, Resource, Topic, TopicProgress, TopicStatus } from '../lib/types';
+import { Youtube } from '../../components/icons';
+import { Accordion, Button, Check, Chips, ErrorState, Field, LangBadge, PageSkeleton, Progress } from '../../components/ui';
+import { useAuth } from '../../lib/auth';
+import { followedFor, isYoutube, levelLinks, topicLinks, watchFor } from '../../lib/learn';
+import { useAddLink, useDeleteLink, useFollow, useMyResources, useProgress, useRoadmap, useSetTopicStatus } from '../../lib/queries';
+import { useToast } from '../../lib/toast';
+import type { Level, MyLink, MyResources, Resource, Topic, TopicProgress, TopicStatus } from '../../lib/types';
 
 type LangFilter = 'ALL' | 'HI' | 'EN';
 const KIND: Record<string, string> = { PLAYLIST: 'Playlist', VIDEO: 'Video', CHANNEL: 'Channel', COURSE: 'Course', DOCS: 'Docs' };
 
-export default function Roadmap() {
+/** The full roadmap: every level as an accordion. Lives below the overview on the Java & Spring Boot page. */
+export function RoadmapLevels() {
   const { user } = useAuth();
   const roadmap = useRoadmap();
   const progress = useProgress();
   const mine = useMyResources();
-  const planned = usePlannedDates();
   const location = useLocation();
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [lang, setLang] = useState<LangFilter>(user?.preferredLanguage === 'HINDI' ? 'HI' : user?.preferredLanguage === 'ENGLISH' ? 'EN' : 'ALL');
 
   const byTopic = useMemo(() => new Map((progress.data?.topics ?? []).map((t) => [t.topicId, t])), [progress.data]);
 
-  // /roadmap#level-3 (from the dashboard) opens and scrolls to that level.
+  // /java#level-3 (from the overview above) opens and scrolls to that level.
   useEffect(() => {
     const m = /^#level-(\d+)$/.exec(location.hash);
     if (!m || !roadmap.data) return;
@@ -36,19 +35,19 @@ export default function Roadmap() {
     window.setTimeout(() => document.getElementById(`level-${level.levelNumber}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   }, [location.hash, roadmap.data]);
 
-  if (roadmap.isPending || progress.isPending) return <div className="container"><PageSkeleton /></div>;
-  if (roadmap.error || progress.error) return <div className="container page"><ErrorState error={roadmap.error ?? progress.error} /></div>;
+  if (roadmap.isPending || progress.isPending) return <PageSkeleton />;
+  if (roadmap.error || progress.error) return <ErrorState error={roadmap.error ?? progress.error} />;
 
   const levels = roadmap.data!;
   const summary = new Map(progress.data!.levels.map((l) => [l.levelId, l]));
   const toggle = (id: number) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   return (
-    <div className="container page">
+    <>
       <div className="page-header">
         <div>
           <div className="eyebrow">Backend Engineering Roadmap 2026</div>
-          <h1>Roadmap</h1>
+          <h2>Roadmap</h2>
           <p>Java and Spring Boot follow your two playlists lecture by lecture. For every other level, pick the resource you will follow - or add your own.</p>
         </div>
         <div className="row">
@@ -77,16 +76,16 @@ export default function Roadmap() {
                 : `Month ${level.suggestedMonth ?? '–'} · ${level.totalHours}h · ${level.topics.length} topics${followed ? ` · following ${followed.title}` : ''}`}
               meta={<><Progress value={lp?.percent ?? 0} /><span className="acc-count">{lp?.topicsDone ?? 0} / {level.topics.length}</span></>}
             >
-              <LevelBody level={level} lang={lang} byTopic={byTopic} mine={mine.data} planned={planned} />
+              <LevelBody level={level} lang={lang} byTopic={byTopic} mine={mine.data} />
             </Accordion>
           </div>
         );
       })}
-    </div>
+    </>
   );
 }
 
-function LevelBody({ level, lang, byTopic, mine, planned }: { level: Level; lang: LangFilter; byTopic: Map<number, TopicProgress>; mine: MyResources | undefined; planned: Map<number, string> }) {
+function LevelBody({ level, lang, byTopic, mine }: { level: Level; lang: LangFilter; byTopic: Map<number, TopicProgress>; mine: MyResources | undefined }) {
   const resources = level.resources.filter((r) => lang === 'ALL' || r.language === lang || level.playlist);
   const choice = mine?.choices.find((c) => c.levelId === level.id);
   const followed = followedFor(level, mine);
@@ -111,7 +110,7 @@ function LevelBody({ level, lang, byTopic, mine, planned }: { level: Level; lang
           </div>
         )}
         <div>
-          {level.topics.map((t) => <TopicRow key={t.id} level={level} topic={t} progress={byTopic.get(t.id)} mine={mine} plannedOn={planned.get(t.id)} />)}
+          {level.topics.map((t) => <TopicRow key={t.id} level={level} topic={t} progress={byTopic.get(t.id)} mine={mine} />)}
         </div>
       </div>
       <aside>
@@ -248,7 +247,7 @@ function AddLinkForm({ levelId, topicId, onDone }: { levelId?: number; topicId?:
   );
 }
 
-function TopicRow({ level, topic, progress, mine, plannedOn }: { level: Level; topic: Topic; progress?: TopicProgress; mine: MyResources | undefined; plannedOn?: string }) {
+function TopicRow({ level, topic, progress, mine }: { level: Level; topic: Topic; progress?: TopicProgress; mine: MyResources | undefined }) {
   const setStatus = useSetTopicStatus();
   const toast = useToast();
   const [notesOpen, setNotesOpen] = useState(false);
@@ -273,7 +272,6 @@ function TopicRow({ level, topic, progress, mine, plannedOn }: { level: Level; t
         {topic.practice && <div className="t-desc"><span style={{ color: 'var(--accent)', fontWeight: 600 }}>Practice · </span>{topic.practice}</div>}
         <div className="t-links">
           <span className="subtle">{topic.estimatedHours}h</span>
-          {plannedOn && status !== 'DONE' && <span className="planned-on" title="Planned in your Planly plan"><CalendarClock size={13} /> {weekday(plannedOn)} {formatDate(plannedOn)}</span>}
           {watch && (
             <a href={watch.url} target="_blank" rel="noopener noreferrer" className={clsx(watch.source === 'lecture' && 'watch-exact')}
               title={watch.source === 'playlist' ? 'The exact video of this lecture was not found - opens the playlist; add your own link for it' : undefined}>

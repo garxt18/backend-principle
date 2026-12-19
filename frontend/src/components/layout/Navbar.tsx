@@ -1,11 +1,9 @@
 import { clsx } from 'clsx';
 import {
   Code2,
-  CalendarCheck2,
-  Hammer,
-  LayoutDashboard,
+  Coffee,
+  FolderGit2,
   LogOut,
-  Map,
   Menu,
   Moon,
   Settings,
@@ -21,10 +19,8 @@ import { useTheme } from '../../lib/theme';
 import { Button } from '../ui';
 
 const LINKS = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/roadmap', label: 'Roadmap', icon: Map },
-  { to: '/planly', label: 'Planly', icon: CalendarCheck2 },
-  { to: '/lab', label: 'Rebuild Lab', icon: Hammer },
+  { to: '/java', label: 'Java & Spring Boot', icon: Coffee },
+  { to: '/playground', label: 'Playground', icon: FolderGit2 },
 ];
 
 export function Brand() {

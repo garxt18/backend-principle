@@ -124,10 +124,10 @@ function Editor({ file }: { file: LabFile }) {
   return (
     <div className="container page">
       <div className="row-between" style={{ marginBottom: 14 }}>
-        <Link to={`/lab/p/${file.projectId}`} className="small muted row"><ArrowLeft size={14} /> Project overview</Link>
+        <Link to={`/playground/p/${file.projectId}`} className="small muted row"><ArrowLeft size={14} /> Project overview</Link>
         <div className="row">
-          {file.previousFileId && <Link to={`/lab/f/${file.previousFileId}`} className="btn btn-sm btn-ghost"><ArrowLeft size={14} /> Prev file</Link>}
-          {file.nextFileId && <Link to={`/lab/f/${file.nextFileId}`} className="btn btn-sm btn-outline">Next file <ArrowRight size={14} /></Link>}
+          {file.previousFileId && <Link to={`/playground/f/${file.previousFileId}`} className="btn btn-sm btn-ghost"><ArrowLeft size={14} /> Prev file</Link>}
+          {file.nextFileId && <Link to={`/playground/f/${file.nextFileId}`} className="btn btn-sm btn-outline">Next file <ArrowRight size={14} /></Link>}
         </div>
       </div>
       <div className="page-header" style={{ marginBottom: 16 }}>
@@ -168,8 +168,8 @@ function Editor({ file }: { file: LabFile }) {
                 <p className="muted" style={{ margin: '6px 0 16px' }}>Before moving on, explain this file out loud in 60 seconds. Could you write it again tomorrow without looking?</p>
                 <div className="row" style={{ justifyContent: 'center' }}>
                   <Button variant="outline" onClick={() => { const s = skipBlank(0); setCursor(s); setSelected(s); }}><RotateCcw size={14} /> Retype in blind mode</Button>
-                  {file.nextFileId ? <Link to={`/lab/f/${file.nextFileId}`} className="btn btn-primary">Next file <ArrowRight size={15} /></Link>
-                    : <Link to={`/lab/p/${file.projectId}`} className="btn btn-primary">Back to project</Link>}
+                  {file.nextFileId ? <Link to={`/playground/f/${file.nextFileId}`} className="btn btn-primary">Next file <ArrowRight size={15} /></Link>
+                    : <Link to={`/playground/p/${file.projectId}`} className="btn btn-primary">Back to project</Link>}
                 </div>
               </div>
             ) : (

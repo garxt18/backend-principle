@@ -1,14 +1,15 @@
 /* Design tokens. Two themes: dark (default) and light, switched with <html data-theme="...">.
-   Neutral greys + one warm accent; difficulty colours follow the usual green / amber / red convention. */
+   Near-black surfaces + one violet accent with a violet-to-pink gradient (inspired by Zomato's District app); difficulty colours follow the usual green / amber / red convention. */
 :root {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
-  --radius-sm: 6px;
-  --radius: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
   --container: 1120px;
-  --nav-h: 58px;
+  --nav-h: 64px;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
@@ -20,22 +21,25 @@
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0b0b0c;
-  --bg-nav: rgba(11, 11, 12, 0.78);
-  --surface: #141416;
-  --surface-2: #1b1b1e;
-  --surface-3: #232327;
-  --border: #26262a;
-  --border-strong: #3a3a40;
-  --text: #f4f4f5;
-  --text-2: #a1a1aa;
-  --text-3: #71717a;
+  --bg: #050506;
+  --bg-nav: rgba(5, 5, 6, 0.72);
+  --surface: #101012;
+  --surface-2: #17171a;
+  --surface-3: #212125;
+  --border: #1f1f23;
+  --border-strong: #34343b;
+  --text: #f7f7f8;
+  --text-2: #a6a6b0;
+  --text-3: #6e6e78;
 
-  --accent: #f97316;
-  --accent-hover: #fb8a3c;
-  --accent-contrast: #0b0b0c;
-  --accent-soft: rgba(249, 115, 22, 0.12);
-  --accent-ring: rgba(249, 115, 22, 0.35);
+  --accent: #8b5cf6;
+  --accent-hover: #a78bfa;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(139, 92, 246, 0.14);
+  --accent-ring: rgba(139, 92, 246, 0.4);
+  --gradient: linear-gradient(120deg, #7c3aed 0%, #c026d3 55%, #f43f5e 100%);
+  --gradient-soft: linear-gradient(140deg, rgba(124, 58, 237, 0.22), rgba(192, 38, 211, 0.12) 55%, rgba(244, 63, 94, 0.08));
+  --glow: 0 10px 40px rgba(139, 92, 246, 0.35);
 
   --success: #22c55e;
   --success-soft: rgba(34, 197, 94, 0.12);
@@ -52,31 +56,29 @@
   --code-done: #5b5b63;
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset, 0 8px 24px rgba(0, 0, 0, 0.35);
   --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.55);
-  --heat-0: #1b1b1e;
-  --heat-1: #4a2a14;
-  --heat-2: #8a4312;
-  --heat-3: #c85a12;
-  --heat-4: #f97316;
 }
 
 [data-theme='light'] {
   color-scheme: light;
-  --bg: #fafafa;
-  --bg-nav: rgba(250, 250, 250, 0.82);
+  --bg: #f7f7f9;
+  --bg-nav: rgba(247, 247, 249, 0.8);
   --surface: #ffffff;
-  --surface-2: #f4f4f5;
-  --surface-3: #e9e9ec;
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --text: #18181b;
-  --text-2: #52525b;
-  --text-3: #8b8b94;
+  --surface-2: #f2f2f5;
+  --surface-3: #e7e7ec;
+  --border: #e4e4ea;
+  --border-strong: #d2d2da;
+  --text: #121216;
+  --text-2: #52525e;
+  --text-3: #8a8a96;
 
-  --accent: #ea580c;
-  --accent-hover: #c2410c;
+  --accent: #7c3aed;
+  --accent-hover: #6d28d9;
   --accent-contrast: #ffffff;
-  --accent-soft: rgba(234, 88, 12, 0.09);
-  --accent-ring: rgba(234, 88, 12, 0.3);
+  --accent-soft: rgba(124, 58, 237, 0.09);
+  --accent-ring: rgba(124, 58, 237, 0.3);
+  --gradient: linear-gradient(120deg, #7c3aed 0%, #c026d3 55%, #f43f5e 100%);
+  --gradient-soft: linear-gradient(140deg, rgba(124, 58, 237, 0.1), rgba(192, 38, 211, 0.06) 55%, rgba(244, 63, 94, 0.04));
+  --glow: 0 10px 34px rgba(124, 58, 237, 0.25);
 
   --success: #16a34a;
   --success-soft: rgba(22, 163, 74, 0.1);
@@ -93,9 +95,4 @@
   --code-done: #a1a1aa;
   --shadow: 0 1px 2px rgba(24, 24, 27, 0.04), 0 4px 16px rgba(24, 24, 27, 0.05);
   --shadow-pop: 0 12px 40px rgba(24, 24, 27, 0.14);
-  --heat-0: #ececef;
-  --heat-1: #fed7aa;
-  --heat-2: #fdba74;
-  --heat-3: #fb923c;
-  --heat-4: #ea580c;
 }

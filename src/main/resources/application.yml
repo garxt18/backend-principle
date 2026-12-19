@@ -36,6 +36,15 @@ spring:
       # unpacked (see ZipProjectImporter). What is stored is capped by app.lab.* below.
       max-file-size: ${LAB_MAX_UPLOAD:-1}
       max-request-size: ${LAB_MAX_UPLOAD:-1}
+  # SMTP for the password reset email (optional). Spring Boot reads SPRING_MAIL_HOST, SPRING_MAIL_PORT,
+  # SPRING_MAIL_USERNAME and SPRING_MAIL_PASSWORD from the environment on its own.
+  mail:
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
   cache:
     type: caffeine
     caffeine:
@@ -68,6 +77,11 @@ app:
     client-secret: ${GOOGLE_CLIENT_SECRET:}
     # Public address used for Google's redirect URL. Render sets RENDER_EXTERNAL_URL automatically.
     public-url: ${APP_PUBLIC_URL:${RENDER_EXTERNAL_URL:}}
+  # "Forgot password" emails. Without SPRING_MAIL_HOST the reset link is written to the server log instead.
+  password-reset:
+    link-ttl: ${APP_RESET_LINK_TTL:30m}
+    public-url: ${APP_PUBLIC_URL:${RENDER_EXTERNAL_URL:}}
+    mail-from: ${APP_MAIL_FROM:${SPRING_MAIL_USERNAME:}}
   admin:
     email: ${APP_ADMIN_EMAIL:}
     password: ${APP_ADMIN_PASSWORD:}

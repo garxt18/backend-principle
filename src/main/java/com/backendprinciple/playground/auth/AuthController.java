@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 /**
  * Login returns a short-lived access token in the JSON body (kept in browser memory) and a long-lived
@@ -31,11 +32,14 @@ public class AuthController {
     private final AuthService authService;
     private final JwtProperties props;
     private final GoogleLoginProperties google;
+    private final PasswordResetService passwordReset;
 
-    public AuthController(AuthService authService, JwtProperties props, GoogleLoginProperties google) {
+    public AuthController(AuthService authService, JwtProperties props, GoogleLoginProperties google,
+                          PasswordResetService passwordReset) {
         this.authService = authService;
         this.props = props;
         this.google = google;
+        this.passwordReset = passwordReset;
     }
 
     /** Which sign-in buttons the login page should show. */
@@ -77,6 +81,30 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest req) {
         return respond(HttpStatus.OK, authService.login(req.email(), req.password()));
+    }
+
+    public record ForgotPasswordRequest(@NotBlank @Email @Size(max = 254) String email) {
+        public ForgotPasswordRequest {
+            email = email == null ? null : email.strip();
+        }
+    }
+
+    public record ResetPasswordRequest(
+            @NotBlank @Size(max = 200) String token,
+            @NotBlank @Size(min = 8, max = 128, message = "must be 8-128 characters") String password) {
+    }
+
+    /** Always 204, even for an unknown email, so the form cannot reveal who has an account. */
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest req) {
+        passwordReset.requestReset(req.email(), ServletUriComponentsBuilder.fromCurrentContextPath().toUriString());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest req) {
+        passwordReset.resetPassword(req.token().strip(), req.password());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/refresh")

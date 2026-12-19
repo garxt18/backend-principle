@@ -40,7 +40,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
       const auth = await api<AuthResponse>(isSignup ? '/api/auth/register' : '/api/auth/login', { method: 'POST', body });
       signIn(auth);
       const from = (location.state as { from?: string } | null)?.from;
-      navigate(from && from !== '/login' ? from : '/dashboard', { replace: true });
+      navigate(from && from !== '/login' ? from : '/', { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err : new ApiError(0, { detail: 'Network error - is the server running?' }));
     } finally {
@@ -76,6 +76,12 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         <Field label="Password" hint={isSignup ? 'At least 8 characters' : undefined} error={error?.fieldErrors.password}>
           <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={isSignup ? 8 : undefined} autoComplete={isSignup ? 'new-password' : 'current-password'} />
         </Field>
+        {!isSignup && (
+          <div className="auth-links">
+            <span />
+            <Link className="link" to="/forgot-password">Forgot password?</Link>
+          </div>
+        )}
         {isSignup && (
           <div className="field">
             <span className="field-label">Show me resources in</span>
