@@ -256,6 +256,16 @@ export interface Insights {
     tiers: { id: string; label: string; about: string; nodes: { id: string; label: string; path: string | null; kind: string }[] }[];
     edges: { from: string; to: string; kind: 'import' | 'http' | 'sql' | 'fk' | 'external' }[];
   };
+  flows: RequestFlow[];
+}
+
+export interface RequestFlow {
+  id: string;
+  feature: string;
+  method: string;
+  path: string;
+  participants: { kind: 'page' | 'api' | 'logic' | 'data' | 'db'; label: string; path: string | null }[];
+  steps: { from: number; to: number; label: string; reply: boolean; note: string }[];
 }
 
 export interface FileSymbols {

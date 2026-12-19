@@ -1,11 +1,12 @@
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { AlertTriangle, ArrowLeft, BookOpenText, CheckCircle2, Eye, Keyboard, Network, RotateCcw, Sparkles } from 'lucide-react';
+import { AlertTriangle, BookOpenText, CheckCircle2, Eye, Network, RotateCcw, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ErrorState, PageSkeleton } from '../../components/ui';
 import { api } from '../../lib/api';
 import { checkCode, type Problem } from '../../lib/codeCheck';
+import { FileNav } from './FileNav';
 import { keys } from '../../lib/queries';
 import type { AiExplanation, AiStatus, FileSymbols, Insights, LabFile } from '../../lib/types';
 
@@ -74,18 +75,13 @@ function StudyView({ file }: { file: LabFile }) {
 
   return (
     <div className="study">
+      <FileNav file={file} mode="study" />
       <header className="study-head">
-        <div className="study-title">
-          <Link to={`/playground/p/${file.projectId}`} className="btn btn-sm btn-ghost"><ArrowLeft size={14} /> Project</Link>
-          <div>
-            <h1 className="mono">{file.path}</h1>
-            <p className="small subtle">{file.layerLabel} · {file.lineCount} lines{edited && <span className="study-edited"> · edited in this browser</span>}</p>
-          </div>
+        <div>
+          <h1 className="mono">{file.path}</h1>
+          <p className="small subtle">{file.layerLabel} · {file.lineCount} lines{edited && <span className="study-edited"> · edited in this browser</span>}</p>
         </div>
-        <div className="row">
-          {edited && <button className="btn btn-sm btn-outline" onClick={reset}><RotateCcw size={14} /> Undo my edits</button>}
-          <Link to={`/playground/f/${file.id}`} className="btn btn-sm btn-outline"><Keyboard size={14} /> Rebuild by typing</Link>
-        </div>
+        {edited && <button className="btn btn-sm btn-outline" onClick={reset}><RotateCcw size={14} /> Undo my edits</button>}
       </header>
 
       <div className="study-split">

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import { ArrowLeft, CheckCircle2, ChevronDown, Database, Download, Keyboard, Laptop, LayoutGrid, MonitorSmartphone, Network, Play, Server, Sparkles, Upload } from 'lucide-react';
-import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Button, ErrorState, PageSkeleton, Progress } from '../../components/ui';
 import { api, downloadFile } from '../../lib/api';
@@ -9,7 +9,7 @@ import { pct } from '../../lib/format';
 import { keys } from '../../lib/queries';
 import { useToast } from '../../lib/toast';
 import type { Insights, LabFileEntry, LabProjectDetail, SyncResult, Track } from '../../lib/types';
-import { ArchitectureMap } from './understand/ArchitectureMap';
+import { Architecture } from './understand/Architecture';
 import { AiSection, BackendSection, DatabaseSection, FrontendSection, OverviewSection } from './understand/Sections';
 
 type Tab = 'overview' | 'backend' | 'database' | 'ai' | 'frontend' | 'map' | 'retype';
@@ -73,7 +73,7 @@ export default function LabProject() {
             {tab === 'database' && <DatabaseSection data={insights.data!} fileIds={fileIds} />}
             {tab === 'ai' && <AiSection data={insights.data!} fileIds={fileIds} />}
             {tab === 'frontend' && <FrontendSection data={insights.data!} fileIds={fileIds} />}
-            {tab === 'map' && <ArchitectureMap arch={insights.data!.architecture} endpoints={insights.data!.endpoints} fileIds={fileIds} />}
+            {tab === 'map' && <Architecture data={insights.data!} fileIds={fileIds} />}
           </>
         )}
       </div>
@@ -83,7 +83,14 @@ export default function LabProject() {
 
 /** The original Rebuild Lab: retype the project line by line, in build order. */
 function Retype({ d, projectId }: { d: LabProjectDetail; projectId: string }) {
-  const [frontendOpen, setFrontendOpen] = useState(false);
+  const [params] = useSearchParams();
+  const [frontendOpen, setFrontendOpen] = useState(params.get('track') === 'FRONTEND');
+  // Coming back from a file: scroll to its layer (the #layer-... part of the address) instead of the top.
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    const target = id ? document.getElementById(id) : document.getElementById(params.get('track') === 'FRONTEND' ? 'track-FRONTEND' : '');
+    if (target) requestAnimationFrame(() => target.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  }, [params, frontendOpen]);
   const backend = d.files.filter((f) => f.track === 'BACKEND');
   const frontend = d.files.filter((f) => f.track === 'FRONTEND');
   const next = backend.find((f) => !f.completed) ?? frontend.find((f) => !f.completed) ?? d.files[0];
@@ -101,7 +108,7 @@ function Retype({ d, projectId }: { d: LabProjectDetail; projectId: string }) {
       <h2 className="section-heading"><Server size={17} /> Backend & database</h2>
       <LayerList d={d} track="BACKEND" />
       {frontend.length > 0 && (
-        <section className="frontend-section">
+        <section className="frontend-section" id="track-FRONTEND">
           <button type="button" className="frontend-toggle" onClick={() => setFrontendOpen((o) => !o)} aria-expanded={frontendOpen}>
             <MonitorSmartphone size={17} />
             <span className="grow" style={{ textAlign: 'left' }}>
@@ -139,7 +146,7 @@ function LayerList({ d, track }: { d: LabProjectDetail; track: Track }) {
   return (
     <div className="stack stagger">
       {layers.map((layer, i) => (
-        <div key={layer.layer} className="card">
+        <div key={layer.layer} className="card layer-card" id={`layer-${track}-${layer.layer}`}>
           <div className="row" style={{ gap: 12, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
             <span className="step-num">{i + 1}</span>
             <div style={{ minWidth: 0 }}>
