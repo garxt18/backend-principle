@@ -18,10 +18,10 @@ export default function LabHome() {
 
   return (
     <div className="container page">
-      <div className="page-header track-hero">
+      <div className="page-header">
         <div>
           <div className="eyebrow">Backend Playground · Rebuild Lab</div>
-          <h1>Study any codebase, <span className="gradient-text">file by file</span></h1>
+          <h1>Study any codebase, file by file</h1>
           <p>Upload a Spring Boot or Next.js project. The Lab orders the files the way a senior engineer builds them and explains every line - what it does and why - while you retype it.</p>
           <p className="small muted" style={{ marginTop: 6 }}>
             <strong>Spring Boot:</strong> pom.xml → config → schema → entities → repositories → DTOs → services → controllers → tests → Docker<br />

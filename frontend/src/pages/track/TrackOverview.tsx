@@ -7,9 +7,11 @@ import { useAuth } from '../../lib/auth';
 import { pct } from '../../lib/format';
 import { STRIVER_A2Z, STRIVER_PLAYLIST, followedFor, watchFor } from '../../lib/learn';
 import { useMyResources, useProgress, useRoadmap, useSetTopicStatus } from '../../lib/queries';
+import { levelsOf, TRACKS, type TrackId } from '../../lib/tracks';
 
-/** Top of the Java & Spring Boot page: what to do next, streak and level progress. The roadmap follows below it. */
-export function JavaOverview() {
+/** Top of a track page: what to do next in this track, streak and the track's progress. Its levels follow below. */
+export function TrackOverview({ track }: { track: TrackId }) {
+  const info = TRACKS[track];
   const { user } = useAuth();
   const roadmap = useRoadmap();
   const progress = useProgress();
@@ -19,16 +21,20 @@ export function JavaOverview() {
   const next = useMemo(() => {
     if (!roadmap.data || !progress.data) return null;
     const done = new Set(progress.data.topics.filter((t) => t.status === 'DONE').map((t) => t.topicId));
-    for (const level of roadmap.data) {
+    for (const level of levelsOf(roadmap.data, track)) {
       const topic = level.topics.find((t) => !done.has(t.id));
       if (topic) return { topic, level, levelDone: level.topics.filter((t) => done.has(t.id)).length };
     }
     return null;
-  }, [roadmap.data, progress.data]);
+  }, [roadmap.data, progress.data, track]);
 
   if (roadmap.isPending || progress.isPending) return <PageSkeleton />;
   if (progress.error || roadmap.error) return <ErrorState error={progress.error ?? roadmap.error} />;
   const p = progress.data!;
+  const trackLevelIds = new Set(levelsOf(roadmap.data!, track).map((l) => l.id));
+  const levels = p.levels.filter((l) => trackLevelIds.has(l.levelId));
+  const t = levels.reduce((acc, l) => ({ done: acc.done + l.topicsDone, total: acc.total + l.topicsTotal, hDone: acc.hDone + l.hoursDone, hTotal: acc.hTotal + l.hoursTotal }), { done: 0, total: 0, hDone: 0, hTotal: 0 });
+  const trackPct = pct(t.hDone, t.hTotal || 1);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const watch = next ? watchFor(next.level, next.topic, mine.data) : null;
@@ -37,11 +43,14 @@ export function JavaOverview() {
 
   return (
     <>
-      <div className="track-hero greeting">
-        <div className="eyebrow">Java &amp; Spring Boot</div>
-        <h1>{greeting}, <span className="gradient-text">{user?.displayName.split(' ')[0]}</span></h1>
-        <p>Coder Army&apos;s Java and Spring Boot playlists lecture by lecture, then the rest of the backend roadmap. Small daily progress beats weekend marathons.</p>
-      </div>
+      <header className="track-head">
+        <div>
+          <div className="eyebrow">{info.eyebrow}</div>
+          <h1>{info.title}</h1>
+          <p>{greeting}, {user?.displayName.split(' ')[0]}. {info.intro}</p>
+        </div>
+        <Ring value={trackPct} size={84}><div><strong>{trackPct}%</strong><div className="tiny subtle">track</div></div></Ring>
+      </header>
 
       {next ? (
         <div className="card continue-card">
@@ -62,7 +71,7 @@ export function JavaOverview() {
               <Button variant="outline" loading={setStatus.isPending} onClick={() => setStatus.mutate({ topicId: next.topic.id, status: 'DONE' })}>
                 <CheckCircle2 size={15} /> Mark done
               </Button>
-              <Link to={`/java#level-${next.level.levelNumber}`} className="btn btn-ghost">Open in roadmap <ArrowRight size={15} /></Link>
+              <Link to={`#level-${next.level.levelNumber}`} className="btn btn-ghost">Open the level <ArrowRight size={15} /></Link>
             </div>
             {followed ? (
               <p className="tiny subtle" style={{ marginTop: 10 }}>
@@ -70,7 +79,7 @@ export function JavaOverview() {
                 {watch?.source === 'playlist' && ' - this lecture\'s exact link was not found, so it opens the playlist (add your own link from the roadmap).'}
               </p>
             ) : (
-              <p className="tiny subtle" style={{ marginTop: 10 }}>No resource chosen for this level yet - <Link className="link" to={`/java#level-${next.level.levelNumber}`}>pick the one you will follow</Link>.</p>
+              <p className="tiny subtle" style={{ marginTop: 10 }}>No resource chosen for this level yet - <Link className="link" to={`#level-${next.level.levelNumber}`}>pick the one you will follow</Link>.</p>
             )}
           </div>
           <div className="continue-side">
@@ -79,7 +88,7 @@ export function JavaOverview() {
           </div>
         </div>
       ) : (
-        <div className="card continue-card"><div className="continue-main"><h2 className="continue-title">Roadmap complete 🎉</h2><p className="muted">Every topic is done. Time for projects and interviews.</p></div></div>
+        <div className="card continue-card"><div className="continue-main"><h2 className="continue-title">Track complete</h2><p className="muted">Every topic in {info.label} is done.</p></div></div>
       )}
 
       <div className="grid grid-4 stagger" style={{ marginTop: 14 }}>
@@ -94,14 +103,14 @@ export function JavaOverview() {
           <span className="stat-sub">Finished in the last 7 days</span>
         </div>
         <div className="card stat-card">
-          <span className="stat-label"><BookOpen size={14} /> Roadmap</span>
-          <span className="stat-value">{p.topicsDone}<span className="subtle" style={{ fontSize: 14, fontWeight: 500 }}> / {p.topicsTotal}</span></span>
-          <Progress value={p.percent} />
+          <span className="stat-label"><BookOpen size={14} /> Topics</span>
+          <span className="stat-value">{t.done}<span className="subtle" style={{ fontSize: 14, fontWeight: 500 }}> / {t.total}</span></span>
+          <Progress value={pct(t.done, t.total || 1)} />
         </div>
         <div className="card stat-card">
           <span className="stat-label"><Layers size={14} /> Hours</span>
-          <span className="stat-value">{p.hoursDone}<span className="subtle" style={{ fontSize: 14, fontWeight: 500 }}> / {p.hoursTotal} h</span></span>
-          <span className="stat-sub">{p.percent}% of the estimated roadmap time</span>
+          <span className="stat-value">{t.hDone}<span className="subtle" style={{ fontSize: 14, fontWeight: 500 }}> / {t.hTotal} h</span></span>
+          <span className="stat-sub">{trackPct}% of this track's estimated time</span>
         </div>
       </div>
 
@@ -109,10 +118,10 @@ export function JavaOverview() {
         <div className="card">
           <div className="card-head">
             <span className="card-title">Levels</span>
-            <a href="#roadmap" className="link small">Full roadmap</a>
+            <a href="#levels" className="link small">All levels</a>
           </div>
           <div className="stack" style={{ gap: 10 }}>
-            {p.levels.filter((l) => l.topicsDone > 0 || l.levelNumber <= (next?.level.levelNumber ?? 99)).slice(0, 6).map((l) => (
+            {levels.slice(0, 8).map((l) => (
               <div key={l.levelId}>
                 <div className="row-between small"><span className="truncate"><span className="subtle">L{l.levelNumber}</span> {l.title}</span><span className="muted nowrap">{l.topicsDone}/{l.topicsTotal}</span></div>
                 <Progress value={l.percent} tone={l.percent === 100 ? 'success' : undefined} className="progress-thin" />

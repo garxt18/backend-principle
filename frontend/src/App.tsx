@@ -9,7 +9,7 @@ const Home = lazy(() => import('./pages/Home'));
 const AuthPage = lazy(() => import('./pages/AuthPage'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
-const JavaTrack = lazy(() => import('./pages/java/JavaTrack'));
+const TrackPage = lazy(() => import('./pages/track/TrackPage'));
 const LabHome = lazy(() => import('./pages/playground/LabHome'));
 const LabProject = lazy(() => import('./pages/playground/LabProject'));
 const LabEditor = lazy(() => import('./pages/playground/LabEditor'));
@@ -19,6 +19,7 @@ const NotFound = lazy(() => import('./pages/NotFound'));
 
 const TITLES: [RegExp, string][] = [
   [/^\/java/, 'Java & Spring Boot'],
+  [/^\/roadmap/, 'Backend Roadmap'],
   [/^\/playground/, 'Playground'],
   [/^\/settings/, 'Settings'],
   [/^\/admin/, 'Admin'],
@@ -37,15 +38,10 @@ function useRouteEffects() {
   }, [pathname, hash]);
 }
 
-/** Old addresses (bookmarks, emails) keep working after the split into /java and /playground. */
+/** Old addresses (bookmarks, emails) keep working after the split into /java, /roadmap and /playground. */
 function LegacyLab({ kind }: { kind: 'p' | 'f' }) {
   const { id = '' } = useParams();
   return <Navigate to={`/playground/${kind}/${id}`} replace />;
-}
-
-function LegacyRoadmap() {
-  const { hash } = useLocation();
-  return <Navigate to={`/java${hash}`} replace />;
 }
 
 export function App() {
@@ -62,7 +58,8 @@ export function App() {
             <Route path="/forgot-password" element={<GuestOnly><ForgotPassword /></GuestOnly>} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route element={<RequireAuth />}>
-              <Route path="/java" element={<JavaTrack />} />
+              <Route path="/java" element={<TrackPage track="java" />} />
+              <Route path="/roadmap" element={<TrackPage track="backend" />} />
               <Route path="/playground" element={<LabHome />} />
               <Route path="/playground/p/:projectId" element={<LabProject />} />
               <Route path="/playground/f/:fileId" element={<LabEditor />} />
@@ -71,8 +68,7 @@ export function App() {
             <Route element={<RequireAuth admin />}>
               <Route path="/admin" element={<Admin />} />
             </Route>
-            <Route path="/dashboard" element={<Navigate to="/java" replace />} />
-            <Route path="/roadmap" element={<LegacyRoadmap />} />
+            <Route path="/dashboard" element={<Navigate to="/" replace />} />
             <Route path="/planly" element={<Navigate to="/java" replace />} />
             <Route path="/lab" element={<Navigate to="/playground" replace />} />
             <Route path="/lab/p/:id" element={<LegacyLab kind="p" />} />

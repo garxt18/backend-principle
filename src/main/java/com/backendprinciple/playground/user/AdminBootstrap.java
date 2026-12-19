@@ -9,7 +9,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Creates the first admin from APP_ADMIN_EMAIL / APP_ADMIN_PASSWORD, if set and not already present. */
+/**
+ * APP_ADMIN_EMAIL names the one admin. On startup an existing account with that email is promoted; if there is
+ * none yet, it becomes ADMIN when it signs up (see AuthService), or is created right away when APP_ADMIN_PASSWORD
+ * is also set. Every other account is a normal USER.
+ */
 @Component
 public class AdminBootstrap implements ApplicationRunner {
 
@@ -32,22 +36,30 @@ public class AdminBootstrap implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (email.isBlank() || password.isBlank()) {
+        if (email.isBlank()) {
+            return;
+        }
+        String normalized = User.normalizeEmail(email);
+        var existing = users.findByEmail(normalized);
+        if (existing.isPresent()) {
+            // An account you already made (email or Google) is promoted; no admin password needed.
+            User u = existing.get();
+            if (u.getRole() != Role.ADMIN) {
+                u.setRole(Role.ADMIN);
+                log.info("Promoted {} to ADMIN", normalized);
+            }
+            return;
+        }
+        // No account yet: it becomes ADMIN when it signs up. Create it now only if a password was given too.
+        if (password.isBlank()) {
+            log.info("APP_ADMIN_EMAIL is set - {} becomes ADMIN when it signs up", normalized);
             return;
         }
         if (password.length() < 12) {
             log.warn("APP_ADMIN_PASSWORD is shorter than 12 characters - admin not created");
             return;
         }
-        String normalized = User.normalizeEmail(email);
-        users.findByEmail(normalized).ifPresentOrElse(u -> {
-            if (u.getRole() != Role.ADMIN) {
-                u.setRole(Role.ADMIN);
-                log.info("Promoted {} to ADMIN", normalized);
-            }
-        }, () -> {
-            users.save(new User(normalized, passwordEncoder.encode(password), "Admin", Role.ADMIN));
-            log.info("Created admin account {}", normalized);
-        });
+        users.save(new User(normalized, passwordEncoder.encode(password), "Admin", Role.ADMIN));
+        log.info("Created admin account {}", normalized);
     }
 }
