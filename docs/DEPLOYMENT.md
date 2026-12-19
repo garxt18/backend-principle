@@ -131,6 +131,23 @@ Brevo, Resend or Mailjet work the same way with their SMTP host, port and creden
 
 ---
 
+## AI explanations in the playground - optional, 5 minutes
+
+The playground's **Study** view explains every file block by block for free, without AI. Add one API key and a
+**Explain with AI** button appears too, which gives a full explanation of the file (or of your edited version).
+
+1. Get a key from **one** provider:
+   - Anthropic (Claude): https://console.anthropic.com -> API keys. Uses `claude-opus-5-5` unless you set `AI_MODEL`.
+   - Google (Gemini): https://aistudio.google.com/apikey. Uses `gemini-2.5-flash` unless you set `AI_MODEL`.
+2. Render -> your web service -> **Environment** -> add `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`.
+3. Optional: `AI_DAILY_LIMIT` (AI answers per user per day, default 20) and `AI_PROVIDER` (`anthropic` or
+   `gemini`, only needed if you set both keys).
+
+Answers are cached by content, so the same file asked twice is only paid for once, and a failed answer does not
+count against the daily limit. Remove the key to switch AI off again; nothing else changes.
+
+---
+
 ## Option B - Oracle Cloud "Always Free" VM (never sleeps, free)
 
 Oracle's Always Free tier includes Ampere (ARM) VMs with up to 4 cores and 24 GB RAM in total - far more than
@@ -218,6 +235,7 @@ Any platform that runs a Dockerfile works. Give it:
 | `APP_ADMIN_EMAIL`, `APP_ADMIN_PASSWORD` | optional first admin |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_PUBLIC_URL` | optional "Continue with Google" (see above) |
 | `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `APP_MAIL_FROM` | optional SMTP for password reset emails (see above) |
+| `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`, `AI_MODEL`, `AI_DAILY_LIMIT`, `AI_PROVIDER` | optional AI explanations in the playground (see above) |
 
 Health check path: `/actuator/health/readiness`.
 

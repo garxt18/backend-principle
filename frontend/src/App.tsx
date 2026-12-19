@@ -13,6 +13,7 @@ const TrackPage = lazy(() => import('./pages/track/TrackPage'));
 const LabHome = lazy(() => import('./pages/playground/LabHome'));
 const LabProject = lazy(() => import('./pages/playground/LabProject'));
 const LabEditor = lazy(() => import('./pages/playground/LabEditor'));
+const Study = lazy(() => import('./pages/playground/Study'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Admin = lazy(() => import('./pages/Admin'));
 const NotFound = lazy(() => import('./pages/NotFound'));
@@ -63,6 +64,7 @@ export function App() {
               <Route path="/playground" element={<LabHome />} />
               <Route path="/playground/p/:projectId" element={<LabProject />} />
               <Route path="/playground/f/:fileId" element={<LabEditor />} />
+              <Route path="/playground/s/:fileId" element={<Study />} />
               <Route path="/settings" element={<Settings />} />
             </Route>
             <Route element={<RequireAuth admin />}>

@@ -4,6 +4,8 @@ import com.backendprinciple.playground.common.error.ApiException;
 import com.backendprinciple.playground.lab.BuildOrderPlanner.Candidate;
 import com.backendprinciple.playground.lab.LabFileRepository.FileSummary;
 import com.backendprinciple.playground.lab.ZipProjectImporter.ImportedFile;
+import com.backendprinciple.playground.lab.insight.ProjectInsights;
+import com.backendprinciple.playground.lab.insight.ProjectSymbols;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -99,6 +101,30 @@ public class LabService {
                 .map(l -> new LayerDto(l, l.label(project.getStack()), l.why(project.getStack()))).toList();
         int percent = project.getTotalLines() == 0 ? 0 : Math.round(done * 100f / project.getTotalLines());
         return new ProjectDetailDto(ProjectDto.from(project), done, percent, layers, entries);
+    }
+
+    /** How the whole project is put together: hosting, env vars, git, database, endpoints, AI, files, architecture. */
+    @Transactional(readOnly = true)
+    public ProjectInsights.Insights insights(UUID userId, UUID projectId) {
+        LabProject project = visibleProject(userId, projectId);
+        List<ProjectInsights.Source> sources = files.findByProjectIdOrderByBuildOrder(projectId).stream()
+                .map(f -> new ProjectInsights.Source(f.getId().toString(), f.getPath(), f.getContent(), f.getLayer()))
+                .toList();
+        return ProjectInsights.analyze(sources, project.getStack());
+    }
+
+    /** The names a file exports and every line in the project that uses them (for the study editor's impact view). */
+    @Transactional(readOnly = true)
+    public ProjectSymbols.Symbols symbols(UUID userId, UUID fileId) {
+        LabFile f = visibleFile(userId, fileId);
+        return symbols(f.getProjectId(), f);
+    }
+
+    ProjectSymbols.Symbols symbols(UUID projectId, LabFile f) {
+        List<ProjectInsights.Source> sources = files.findByProjectIdOrderByBuildOrder(projectId).stream()
+                .map(x -> new ProjectInsights.Source(x.getId().toString(), x.getPath(), x.getContent(), x.getLayer()))
+                .toList();
+        return ProjectSymbols.symbols(sources, f.getId().toString());
     }
 
     @Transactional(readOnly = true)
@@ -223,7 +249,7 @@ public class LabService {
                 .orElseThrow(() -> ApiException.notFound("Project"));
     }
 
-    private LabFile visibleFile(UUID userId, UUID fileId) {
+    LabFile visibleFile(UUID userId, UUID fileId) {
         LabFile f = files.findById(fileId).orElseThrow(() -> ApiException.notFound("File"));
         visibleProject(userId, f.getProjectId());
         return f;

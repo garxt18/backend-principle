@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 public final class FileClassifier {
 
     private static final Map<String, String> LANGUAGE_BY_EXTENSION = Map.ofEntries(
-            Map.entry("java", "java"), Map.entry("kt", "kotlin"), Map.entry("xml", "xml"),
+            Map.entry("java", "java"), Map.entry("dart", "dart"), Map.entry("kt", "kotlin"), Map.entry("xml", "xml"),
             Map.entry("yml", "yaml"), Map.entry("yaml", "yaml"), Map.entry("properties", "properties"),
             Map.entry("sql", "sql"), Map.entry("gradle", "groovy"), Map.entry("kts", "kotlin"),
             Map.entry("md", "markdown"), Map.entry("json", "json"), Map.entry("http", "http"),
@@ -53,7 +53,59 @@ public final class FileClassifier {
     }
 
     public static FileLayer layer(String path, String content, ProjectStack stack) {
-        return stack == ProjectStack.NEXTJS ? nextLayer(path, content) : layer(path, content);
+        return switch (stack) {
+            case SPRING -> layer(path, content);
+            case NODE -> nodeLayer(path, content);
+            default -> nextLayer(path, content); // Next.js, React and plain web share the JS layer rules
+        };
+    }
+
+    private static final Pattern SERVER_START = Pattern.compile("\\.listen\\s*\\(|createServer\\(|NestFactory\\.create|serve\\(\\{");
+    private static final Pattern ROUTE_DEFINITION = Pattern.compile("\\b(app|router|server)\\.(get|post|put|patch|delete)\\s*\\(|Router\\(\\)|@(Get|Post|Put|Patch|Delete|Controller)\\(");
+    private static final Pattern MODEL = Pattern.compile("new\\s+(mongoose\\.)?Schema\\(|mongoose\\.model\\(|sequelize\\.define\\(|@Entity\\(|pgTable\\(");
+
+    /**
+     * Node.js APIs (Express, Fastify, NestJS...), often next to a React client in the same repo: files under
+     * client/, frontend/ or web/ use the frontend rules, the rest follows the usual folders of a Node backend.
+     */
+    static FileLayer nodeLayer(String path, String content) {
+        String p = path.toLowerCase(Locale.ROOT);
+        if (p.matches("(.*/)?(client|frontend|web|ui)/.*")) {
+            FileLayer f = nextLayer(path, content);
+            return f == FileLayer.BUILD || f == FileLayer.CONFIG || f == FileLayer.INFRA || f == FileLayer.DOCS || f == FileLayer.TEST
+                    ? f : f.track() == FileLayer.Track.FRONTEND ? f : FileLayer.UI_COMPONENT;
+        }
+        FileLayer base = nextLayer(path, content);
+        if (base == FileLayer.BUILD || base == FileLayer.CONFIG || base == FileLayer.MIGRATION || base == FileLayer.TEST
+                || base == FileLayer.INFRA || base == FileLayer.DOCS) {
+            return base;
+        }
+        boolean code = p.matches(".*\\.(ts|js|mjs|cjs)$");
+        if (!code) {
+            return base;
+        }
+        if (p.matches("(.*/)?(routes?|controllers?|api)/.*") || ROUTE_DEFINITION.matcher(content).find() && !SERVER_START.matcher(content).find()) {
+            return FileLayer.CONTROLLER;
+        }
+        if (p.matches("(.*/)?(server|index|app|main)\\.(ts|js|mjs|cjs)") && SERVER_START.matcher(content).find()) {
+            return FileLayer.MAIN;
+        }
+        if (p.matches("(.*/)?(middlewares?|auth)/.*") || p.contains("middleware")) {
+            return FileLayer.SECURITY;
+        }
+        if (p.matches("(.*/)?(models?|entities|schemas?)/.*") || MODEL.matcher(content).find()) {
+            return FileLayer.DOMAIN;
+        }
+        if (p.matches("(.*/)?(repositories|repository|db|database|dao)/.*") || DATA_ACCESS.matcher(content).find()) {
+            return FileLayer.REPOSITORY;
+        }
+        if (p.matches("(.*/)?(config)/.*")) {
+            return FileLayer.SPRING_CONFIG;
+        }
+        if (p.matches("(.*/)?(types|dto|dtos|validators?)/.*") || p.endsWith(".d.ts")) {
+            return FileLayer.DOMAIN;
+        }
+        return FileLayer.SERVICE;
     }
 
     private static final Pattern USE_SERVER = Pattern.compile("\\A(\\s|//[^\\n]*\\n|/\\*.*?\\*/)*['\"]use server['\"]", Pattern.DOTALL);

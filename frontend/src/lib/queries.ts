@@ -16,6 +16,9 @@ export const keys = {
   labProjects: ['lab', 'projects'] as const,
   labProject: (id: string) => ['lab', 'project', id] as const,
   labFile: (id: string) => ['lab', 'file', id] as const,
+  labInsights: (id: string) => ['lab', 'insights', id] as const,
+  labSymbols: (id: string) => ['lab', 'symbols', id] as const,
+  labAi: ['lab', 'ai'] as const,
 };
 
 export const useRoadmap = () => useQuery({ queryKey: keys.roadmap, queryFn: () => api<Level[]>('/api/roadmap'), staleTime: 5 * 60_000 });

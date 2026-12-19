@@ -39,6 +39,8 @@ services:
         sync: false
       - key: SPRING_MAIL_PASSWORD
         sync: false
+      - key: ANTHROPIC_API_KEY       # optional AI explanations in the playground (or GEMINI_API_KEY) - see docs/DEPLOYMENT.md
+        sync: false
       - key: APP_ADMIN_EMAIL
         sync: false                  # you type these in the dashboard when creating the Blueprint
       - key: APP_ADMIN_PASSWORD

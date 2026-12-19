@@ -1,68 +1,119 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { ArrowLeft, CheckCircle2, ChevronDown, Download, Laptop, MonitorSmartphone, Play, Server, Upload } from 'lucide-react';
-import { useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, CheckCircle2, ChevronDown, Database, Download, Keyboard, Laptop, LayoutGrid, MonitorSmartphone, Network, Play, Server, Sparkles, Upload } from 'lucide-react';
+import { useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Button, ErrorState, PageSkeleton, Progress } from '../../components/ui';
 import { api, downloadFile } from '../../lib/api';
 import { pct } from '../../lib/format';
 import { keys } from '../../lib/queries';
 import { useToast } from '../../lib/toast';
-import type { LabFileEntry, LabProjectDetail, SyncResult, Track } from '../../lib/types';
+import type { Insights, LabFileEntry, LabProjectDetail, SyncResult, Track } from '../../lib/types';
+import { ArchitectureMap } from './understand/ArchitectureMap';
+import { AiSection, BackendSection, DatabaseSection, FrontendSection, OverviewSection } from './understand/Sections';
 
+type Tab = 'overview' | 'backend' | 'database' | 'ai' | 'frontend' | 'map' | 'retype';
+
+const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
+  { id: 'overview', label: 'Overview', icon: <LayoutGrid size={15} /> },
+  { id: 'backend', label: 'Backend', icon: <Server size={15} /> },
+  { id: 'database', label: 'Database', icon: <Database size={15} /> },
+  { id: 'ai', label: 'AI', icon: <Sparkles size={15} /> },
+  { id: 'frontend', label: 'Frontend', icon: <MonitorSmartphone size={15} /> },
+  { id: 'map', label: 'Architecture', icon: <Network size={15} /> },
+  { id: 'retype', label: 'Retype', icon: <Keyboard size={15} /> },
+];
+
+/**
+ * One uploaded project, explained. Backend comes first and frontend last; the architecture tab draws how it all
+ * connects, and "Retype" keeps the original line-by-line rebuild mode.
+ */
 export default function LabProject() {
   const { projectId = '' } = useParams();
+  const [params, setParams] = useSearchParams();
+  const tab = (TABS.find((t) => t.id === params.get('tab'))?.id ?? 'overview') as Tab;
   const detail = useQuery({ queryKey: keys.labProject(projectId), queryFn: () => api<LabProjectDetail>(`/api/lab/projects/${projectId}`) });
-  const [frontendOpen, setFrontendOpen] = useState(false);
+  const insights = useQuery({ queryKey: keys.labInsights(projectId), queryFn: () => api<Insights>(`/api/lab/projects/${projectId}/insights`), staleTime: Infinity });
+  const fileIds = useMemo(() => new Map((detail.data?.files ?? []).map((f) => [f.path, f.id])), [detail.data]);
+
   if (detail.isPending) return <div className="container"><PageSkeleton /></div>;
   if (detail.error) return <div className="container page"><ErrorState error={detail.error} /></div>;
   const d = detail.data!;
-  const backend = d.files.filter((f) => f.track === 'BACKEND');
-  const frontend = d.files.filter((f) => f.track === 'FRONTEND');
-  const nextJs = d.project.stack === 'NEXTJS';
-  const next = backend.find((f) => !f.completed) ?? frontend.find((f) => !f.completed) ?? d.files[0];
+  const counts: Partial<Record<Tab, number>> = insights.data ? {
+    backend: insights.data.endpoints.length,
+    database: insights.data.database.tables.length,
+    ai: insights.data.ai.length,
+    frontend: insights.data.files.filter((f) => f.section === 'FRONTEND').length,
+  } : {};
 
   return (
     <div className="container page">
       <Link to="/playground" className="small muted row" style={{ marginBottom: 12 }}><ArrowLeft size={14} /> Backend Playground</Link>
       <div className="page-header">
         <div>
-          <div className="row" style={{ gap: 10 }}>
-            <h1>{d.project.name}</h1>
-            <span className={d.project.stack === 'NEXTJS' ? 'badge' : 'badge badge-accent'}>{d.project.stackLabel}</span>
-          </div>
-          <p>{d.project.description || `${d.project.fileCount} files · ${d.project.totalLines} lines`}</p>
+          <div className="eyebrow">{d.project.stackLabel}</div>
+          <h1>{d.project.name}</h1>
+          <p>{d.project.description || `${d.project.fileCount} files · ${d.project.totalLines.toLocaleString()} lines`}</p>
         </div>
+      </div>
+
+      <nav className="u-tabs" aria-label="Project sections">
+        {TABS.map((t) => (
+          <button key={t.id} className={clsx('u-tab', tab === t.id && 'on')} onClick={() => setParams(t.id === 'overview' ? {} : { tab: t.id }, { replace: true })} aria-current={tab === t.id}>
+            {t.icon}{t.label}{counts[t.id] ? <span className="u-count">{counts[t.id]}</span> : null}
+          </button>
+        ))}
+      </nav>
+
+      <div className="u-body" key={tab}>
+        {tab === 'retype' ? <Retype d={d} projectId={projectId} /> : insights.isPending ? <PageSkeleton /> : insights.error ? <ErrorState error={insights.error} /> : (
+          <>
+            {tab === 'overview' && <OverviewSection data={insights.data!} fileIds={fileIds} />}
+            {tab === 'backend' && <BackendSection data={insights.data!} fileIds={fileIds} />}
+            {tab === 'database' && <DatabaseSection data={insights.data!} fileIds={fileIds} />}
+            {tab === 'ai' && <AiSection data={insights.data!} fileIds={fileIds} />}
+            {tab === 'frontend' && <FrontendSection data={insights.data!} fileIds={fileIds} />}
+            {tab === 'map' && <ArchitectureMap arch={insights.data!.architecture} endpoints={insights.data!.endpoints} fileIds={fileIds} />}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The original Rebuild Lab: retype the project line by line, in build order. */
+function Retype({ d, projectId }: { d: LabProjectDetail; projectId: string }) {
+  const [frontendOpen, setFrontendOpen] = useState(false);
+  const backend = d.files.filter((f) => f.track === 'BACKEND');
+  const frontend = d.files.filter((f) => f.track === 'FRONTEND');
+  const next = backend.find((f) => !f.completed) ?? frontend.find((f) => !f.completed) ?? d.files[0];
+  return (
+    <>
+      <div className="row-between" style={{ marginBottom: 14 }}>
+        <p className="small muted">Retype the project line by line, in the order a senior engineer would build it.</p>
         {next && <Link to={`/playground/f/${next.id}`} className="btn btn-primary"><Play size={15} /> {d.linesCompleted ? 'Continue rebuilding' : 'Start rebuilding'}</Link>}
       </div>
-
       <div className="grid grid-2" style={{ marginBottom: 16 }}>
-        <TrackCard icon={<Server size={15} />} title="Backend & database" files={backend} note={nextJs
-          ? 'Main track: package.json, .env, Prisma schema, types & zod, data access, server actions, proxy, route handlers, tests.'
-          : 'Main track: build files, config, SQL, entities, repositories, services, controllers, tests.'} />
-        <TrackCard icon={<MonitorSmartphone size={15} />} title="Frontend (optional)" files={frontend} note={frontend.length ? (nextJs ? 'Styles, React components, then the pages and layouts that use them - after the server side.' : 'Pages, components and styles - practise them after the backend if you like.') : 'This project has no frontend files.'} />
+        <TrackCard icon={<Server size={15} />} title="Backend & database" files={backend} note="Main track: build files, config, SQL, entities, repositories, services, controllers, tests." />
+        <TrackCard icon={<MonitorSmartphone size={15} />} title="Frontend (optional)" files={frontend} note={frontend.length ? 'Pages, components and styles - practise them after the backend if you like.' : 'This project has no frontend files.'} />
       </div>
-
       <SyncCard projectId={projectId} projectName={d.project.name} />
-
       <h2 className="section-heading"><Server size={17} /> Backend & database</h2>
-      <p className="small muted" style={{ margin: '2px 0 12px' }}>Build in this order - every file only depends on files you have already typed.</p>
       <LayerList d={d} track="BACKEND" />
-
       {frontend.length > 0 && (
         <section className="frontend-section">
           <button type="button" className="frontend-toggle" onClick={() => setFrontendOpen((o) => !o)} aria-expanded={frontendOpen}>
             <MonitorSmartphone size={17} />
             <span className="grow" style={{ textAlign: 'left' }}>
               <span style={{ fontWeight: 650, display: 'block' }}>Frontend practice (optional)</span>
-              <span className="tiny subtle">{frontend.length} files · {frontend.reduce((s, f) => s + f.lineCount, 0).toLocaleString()} lines of TSX / HTML / CSS / JS</span>
+              <span className="tiny subtle">{frontend.length} files · {frontend.reduce((s, f) => s + f.lineCount, 0).toLocaleString()} lines</span>
             </span>
             <ChevronDown size={18} className={clsx('acc-chevron', frontendOpen && 'rot')} />
           </button>
           {frontendOpen && <div style={{ marginTop: 12 }}><LayerList d={d} track="FRONTEND" /></div>}
         </section>
       )}
-    </div>
+    </>
   );
 }
 

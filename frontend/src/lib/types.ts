@@ -144,7 +144,7 @@ export interface LabProject {
   fileCount: number;
   totalLines: number;
   createdAt: string;
-  stack: 'SPRING' | 'NEXTJS';
+  stack: 'SPRING' | 'NEXTJS' | 'NODE' | 'REACT' | 'WEB';
   stackLabel: string;
 }
 
@@ -228,4 +228,54 @@ export interface AdminStats {
   users: number;
   labProjects: number;
   activeLearnersLast7Days: number;
+}
+
+// ---------------------------------------------------------------- playground insights
+export type InsightSection = 'SETUP' | 'BACKEND' | 'DATABASE' | 'AI' | 'FRONTEND';
+
+export interface Insights {
+  stack: LabProject['stack'];
+  stackLabel: string;
+  languages: Record<string, number>;
+  services: { name: string; kind: string; evidence: string; howTo: string[] }[];
+  envVars: { name: string; secret: boolean; publicToBrowser: boolean; documented: boolean; usedIn: string[] }[];
+  git: { hasGitignore: boolean; ignoresEnv: boolean; ignoresDependencies: boolean; secretFiles: string[]; advice: string[] };
+  database: {
+    engine: string | null;
+    access: string;
+    tables: { name: string; file: string; columns: { name: string; type: string; primaryKey: boolean; references: string | null }[] }[];
+    relations: { from: string; to: string; via: string }[];
+    objects: { kind: 'EXTENSION' | 'FUNCTION' | 'TRIGGER' | 'POLICY' | 'RLS'; name: string; on: string | null; file: string; about: string }[];
+    notes: string[];
+  };
+  endpoints: { method: string; path: string; file: string; handler: string }[];
+  apiCalls: { method: string; url: string; file: string; endpointFile: string | null }[];
+  ai: { provider: string; file: string; how: string }[];
+  files: { id: string; path: string; layer: string; section: InsightSection; summary: string; uses: string[] }[];
+  architecture: {
+    tiers: { id: string; label: string; about: string; nodes: { id: string; label: string; path: string | null; kind: string }[] }[];
+    edges: { from: string; to: string; kind: 'import' | 'http' | 'sql' | 'fk' | 'external' }[];
+  };
+}
+
+export interface FileSymbols {
+  fileId: string;
+  exports: { name: string; kind: 'function' | 'class' | 'const' | 'type' | 'method'; line: number; usedIn: { id: string; path: string; lines: number[] }[] }[];
+  dependents: { id: string; path: string }[];
+}
+
+export interface AiStatus {
+  enabled: boolean;
+  provider: 'anthropic' | 'gemini' | null;
+  model: string | null;
+  dailyLimit: number;
+  usedToday: number;
+}
+
+export interface AiExplanation {
+  text: string;
+  provider: string;
+  model: string;
+  cached: boolean;
+  remainingToday: number;
 }
