@@ -49,11 +49,11 @@ public enum FileLayer {
 
     /** Stack-specific name, e.g. "API route handlers" instead of "Controllers" in a Next.js project. */
     public String label(ProjectStack stack) {
-        return stack == ProjectStack.NEXTJS ? next()[0] : label;
+        return stack.javascript() ? next()[0] : label;
     }
 
     public String why(ProjectStack stack) {
-        return stack == ProjectStack.NEXTJS ? next()[1] : why;
+        return stack.javascript() ? next()[1] : why;
     }
 
     private String[] next() {
@@ -67,10 +67,15 @@ public enum FileLayer {
             case REPOSITORY -> new String[]{"Data access", "The database client and the functions that query it - the only "
                     + "place that talks to the database."};
             case SERVICE -> new String[]{"Server logic", "Server actions ('use server') and server-only helpers: the business rules."};
-            case SECURITY -> new String[]{"Proxy & auth", "proxy.ts (middleware) and auth helpers that run before a request "
-                    + "reaches a route."};
-            case CONTROLLER -> new String[]{"API route handlers", "app/api/**/route.ts: GET/POST/PATCH/DELETE functions "
-                    + "that answer HTTP requests with JSON."};
+            case SECURITY -> new String[]{"Middleware & auth", "Code that runs before a request reaches a route: "
+                    + "proxy.ts / middleware, JWT checks, auth helpers."};
+            case CONTROLLER -> new String[]{"API route handlers", "The functions that answer HTTP requests: app/api/**/route.ts in "
+                    + "Next.js, routes/ and controllers/ in Express."};
+            case MAIN -> new String[]{"Server entry point", "server.ts / index.ts: creates the app, plugs in middleware and "
+                    + "routes, and starts listening on a port."};
+            case SPRING_CONFIG -> new String[]{"Configuration code", "config/ files that set up the database client, "
+                    + "CORS, logging and other infrastructure in code."};
+            case EXCEPTION -> new String[]{"Errors", "Error classes and the error-handling middleware that turns them into JSON."};
             case FRONTEND -> new String[]{"Styles & assets", "Global CSS and static files."};
             case UI_COMPONENT -> new String[]{"Components", "Reusable React components - server components by default, "
                     + "'use client' when they need state or event handlers."};

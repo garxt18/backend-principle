@@ -4,6 +4,7 @@ import com.backendprinciple.playground.common.error.ApiException;
 import com.backendprinciple.playground.lab.BuildOrderPlanner.Candidate;
 import com.backendprinciple.playground.lab.LabFileRepository.FileSummary;
 import com.backendprinciple.playground.lab.ZipProjectImporter.ImportedFile;
+import com.backendprinciple.playground.lab.insight.ProjectInsights;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -99,6 +100,16 @@ public class LabService {
                 .map(l -> new LayerDto(l, l.label(project.getStack()), l.why(project.getStack()))).toList();
         int percent = project.getTotalLines() == 0 ? 0 : Math.round(done * 100f / project.getTotalLines());
         return new ProjectDetailDto(ProjectDto.from(project), done, percent, layers, entries);
+    }
+
+    /** How the whole project is put together: hosting, env vars, git, database, endpoints, AI, files, architecture. */
+    @Transactional(readOnly = true)
+    public ProjectInsights.Insights insights(UUID userId, UUID projectId) {
+        LabProject project = visibleProject(userId, projectId);
+        List<ProjectInsights.Source> sources = files.findByProjectIdOrderByBuildOrder(projectId).stream()
+                .map(f -> new ProjectInsights.Source(f.getId().toString(), f.getPath(), f.getContent(), f.getLayer()))
+                .toList();
+        return ProjectInsights.analyze(sources, project.getStack());
     }
 
     @Transactional(readOnly = true)

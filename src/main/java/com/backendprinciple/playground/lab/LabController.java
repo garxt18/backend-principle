@@ -3,6 +3,7 @@ package com.backendprinciple.playground.lab;
 import com.backendprinciple.playground.common.error.ApiException;
 import com.backendprinciple.playground.common.security.AuthUser;
 import com.backendprinciple.playground.common.security.CurrentUser;
+import com.backendprinciple.playground.lab.insight.ProjectInsights;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
@@ -111,6 +112,12 @@ public class LabController {
     @GetMapping("/projects/{id}")
     public LabService.ProjectDetailDto detail(@CurrentUser AuthUser me, @PathVariable UUID id) {
         return lab.detail(me.id(), id);
+    }
+
+    /** The "understand this project" view: everything the playground worked out about the upload. */
+    @GetMapping("/projects/{id}/insights")
+    public ProjectInsights.Insights insights(@CurrentUser AuthUser me, @PathVariable UUID id) {
+        return lab.insights(me.id(), id);
     }
 
     @DeleteMapping("/projects/{id}")
