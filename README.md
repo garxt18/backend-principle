@@ -4,14 +4,18 @@ A free, multi-user platform for becoming a production-ready Java backend enginee
 Built **with** the stack it teaches: Java 21, Spring Boot 4, PostgreSQL, Spring Security (JWT), Flyway, React +
 TypeScript, Docker and GitHub Actions.
 
+The app has two separate parts. The home page shows them as two big buttons right under the hero, and each opens its own page:
+
+- **Java & Spring Boot** (`/java`) - your roadmap and progress on one page.
+- **Backend Playground** (`/playground`) - the Rebuild Lab for studying real codebases.
+
 | Feature | What it does |
 |---|---|
 | **Roadmap** | The *Backend Engineering Roadmap 2026*: 17 levels, 170 topics with hour estimates, practice tasks and level projects. **Java Basics, Advanced Java and Spring Boot follow Coder Army's two playlists lecture by lecture** (what each lecture teaches, a practice task and a direct video link). Every other level has curated Hindi + English resources: mark the one you **follow**, or attach **your own links** to any level or lecture. |
-| **Dashboard** | "Continue with" your next lecture/topic and the resource you follow, streaks, weekly hours, level progress, and a direct link to **Striver's A2Z sheet** for DSA (no duplicate DSA sheet in the app). |
-| **Planly** | Day-by-day study plans for any levels or lectures: **finish by a date** ("Java Basics in 7 days", "Spring Boot in 30 days") or **at your pace** (hours per day, chosen weekdays). Live preview, Today / Week / full schedule, catch-up re-planning, one-click time logging. Ticks are shared with the Roadmap and Dashboard - it is one record. |
+| **Overview** | Top of the Java & Spring Boot page: "Continue with" your next lecture/topic and the resource you follow, a streak (days you finished or updated a topic), topics done this week, level progress, and a direct link to **Striver's A2Z sheet** for DSA. |
 | **Rebuild Lab** | Upload **any** Spring Boot / Java **or Next.js** project as a `.zip` and retype it **line by line**, in the order a senior engineer would build it (Spring: `pom.xml` -> config -> SQL -> entities -> repositories -> DTOs -> services -> controllers -> tests -> Docker; Next.js: `package.json` -> `.env` -> Prisma schema -> types & zod -> data access -> server actions -> `proxy.ts` -> route handlers -> components -> pages). The stack is detected automatically, and files inside a layer follow their imports. Backend + database files are the main track; frontend files (TSX/HTML/CSS/JS) sit in a separate optional section. Every line shows **what it does and why you type it** right under the line you are typing, and each file starts with an outline of what you are about to build. **Download your progress** as a zip, keep typing in your IDE, and **sync it back**. Built-in templates: a small **Task Manager API**, a **Next.js Task Board** (App Router, Prisma 7, server actions, route handlers) and **this app's own source**. |
 
-Sign in with email + password or **Continue with Google** (optional, see docs/DEPLOYMENT.md). Dark and light themes, responsive down to phone width, no paid services needed.
+Sign in with email + password or **Continue with Google** (optional, see docs/DEPLOYMENT.md). Forgot your password? The login page emails a one-time reset link (SMTP optional - without it the link is written to the log). Dark and light themes, responsive down to phone width, no paid services needed.
 
 ## Quick start
 
@@ -50,11 +54,10 @@ Backend packages (`com.backendprinciple.playground`, package-by-feature):
 
 | Package | Responsibility |
 |---|---|
-| `auth` | Register/login, JWT issuing, refresh-token rotation with reuse detection, security config |
+| `auth` | Register/login, JWT issuing, refresh-token rotation with reuse detection, "Continue with Google", forgot/reset password by email, security config |
 | `user`, `admin` | Profiles, password change, admin bootstrap, user management |
 | `roadmap` | Levels/topics/resources (playlist levels with per-lecture links), JSON seeder that keeps the DB in sync, cached read API, admin resource CRUD, per-user followed resource and personal links |
 | `progress` | Per-user topic status, summary, streaks |
-| `planly` | Plan generation algorithm, weekly view, study sessions, heatmap |
 | `lab` | Zip import (zip-slip & zip-bomb safe), stack detection (Spring Boot / Next.js), file classification, build ordering (layers + class/import dependencies), backend/frontend tracks, line explainer (what + why, file outline), line notes, progress export/sync, templates |
 | `common` | Error handling (RFC 9457), correlation ids, rate limiting, `@CurrentUser`, SPA routing, `DATABASE_URL` support |
 

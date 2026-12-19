@@ -15,7 +15,7 @@
     <artifactId>playground</artifactId>
     <version>1.0.0</version>
     <name>Backend Playground</name>
-    <description>Multi-user roadmap tracker, Planly study planner, and line-by-line code Rebuild Lab</description>
+    <description>Java &amp; Spring Boot roadmap tracker and a Backend Playground (line-by-line Rebuild Lab)</description>
 
     <properties>
         <java.version>21</java.version>
@@ -35,6 +35,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <!-- Sends the "forgot password" email over SMTP (only active when SPRING_MAIL_HOST is set). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
         </dependency>
 
         <!-- Persistence -->

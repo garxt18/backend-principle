@@ -3,7 +3,7 @@
 > learn -> build -> break -> debug -> improve -> repeat
 
 This guide turns the *Backend Engineering Roadmap 2026* into a routine. The same data (with progress tracking)
-lives in the app under **Roadmap** and **Planly**, and is generated from `src/main/resources/roadmap/roadmap.json`.
+lives in the app on the **Java & Spring Boot** page, and is generated from `src/main/resources/roadmap/roadmap.json`.
 
 ## Your two playlists (the only resources for Java and Spring Boot)
 
@@ -24,7 +24,7 @@ app to save the exact video once you find it. Lecture topics come from the cours
 3. **Recall**: retype the same file in **Blind mode**. Wherever you get stuck is what to rewatch.
 4. **Break it**: change something in your own project (remove `@Transactional`, rename a repository method,
    drop an index) and predict what happens before you run it.
-5. **Log** the time on the dashboard and mark the lecture done (Planly updates automatically).
+5. **Mark the lecture done** on the Java & Spring Boot page - that keeps your streak going.
 
 Want a second stack? The **Next.js Task Board** template is the same CRUD idea as the Task Manager API, built
 the Next.js way: Prisma schema -> data access in `lib/` -> server actions -> `route.ts` handlers -> components ->
@@ -35,9 +35,9 @@ the folder and **Sync from computer**.
 
 ### Daily routine
 
-- Create a plan in **Planly** with your real hours (20 h/week ~ 6 months).
+- Set yourself real hours (20 h/week ~ 6 months) and keep the streak alive.
 - Every day: one roadmap topic/lecture + 1-2 problems from [Striver's A2Z sheet](https://takeuforward.org/dsa/strivers-a2z-sheet-learn-dsa-a-to-z)
-  (linked on the dashboard; it tracks solved problems itself, so there is no copy of it in this app).
+  (linked on the Java & Spring Boot page; it tracks solved problems itself, so there is no copy of it in this app).
 - Sunday: revise, and re-plan if you fell behind - that is what the plan is for.
 
 Suggested order in the Lab: **Task Manager API** template (a weekend) -> **your own project** -> the

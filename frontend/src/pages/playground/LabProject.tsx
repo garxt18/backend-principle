@@ -24,7 +24,7 @@ export default function LabProject() {
 
   return (
     <div className="container page">
-      <Link to="/lab" className="small muted row" style={{ marginBottom: 12 }}><ArrowLeft size={14} /> Rebuild Lab</Link>
+      <Link to="/playground" className="small muted row" style={{ marginBottom: 12 }}><ArrowLeft size={14} /> Backend Playground</Link>
       <div className="page-header">
         <div>
           <div className="row" style={{ gap: 10 }}>
@@ -33,7 +33,7 @@ export default function LabProject() {
           </div>
           <p>{d.project.description || `${d.project.fileCount} files · ${d.project.totalLines} lines`}</p>
         </div>
-        {next && <Link to={`/lab/f/${next.id}`} className="btn btn-primary"><Play size={15} /> {d.linesCompleted ? 'Continue rebuilding' : 'Start rebuilding'}</Link>}
+        {next && <Link to={`/playground/f/${next.id}`} className="btn btn-primary"><Play size={15} /> {d.linesCompleted ? 'Continue rebuilding' : 'Start rebuilding'}</Link>}
       </div>
 
       <div className="grid grid-2" style={{ marginBottom: 16 }}>
@@ -98,7 +98,7 @@ function LayerList({ d, track }: { d: LabProjectDetail; track: Track }) {
           </div>
           <div style={{ marginTop: 10 }}>
             {byLayer.get(layer.layer)!.map((f) => (
-              <Link key={f.id} to={`/lab/f/${f.id}`} className="file-row">
+              <Link key={f.id} to={`/playground/f/${f.id}`} className="file-row">
                 {f.completed ? <CheckCircle2 size={16} color="var(--success)" /> : <span className="timeline-dot" style={{ width: 9, height: 9 }} />}
                 <span className="path">{f.path}</span>
                 <Progress value={pct(f.linesCompleted, f.lineCount || 1)} tone={f.completed ? 'success' : undefined} className="progress-thin" />

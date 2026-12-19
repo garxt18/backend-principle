@@ -9,15 +9,15 @@ export function RequireAuth({ admin }: { admin?: boolean }) {
   const location = useLocation();
   if (status === 'loading') return <div className="container"><PageSkeleton /></div>;
   if (status === 'anonymous') return <Navigate to="/login" replace state={{ from: location.pathname }} />;
-  if (admin && user?.role !== 'ADMIN') return <Navigate to="/dashboard" replace />;
+  if (admin && user?.role !== 'ADMIN') return <Navigate to="/" replace />;
   return <Outlet />;
 }
 
-/** Login/signup/landing: logged-in users go straight to their dashboard. */
+/** Login/signup/forgot password: logged-in users go straight to the home page. */
 export function GuestOnly({ children }: { children: ReactNode }) {
   const { status } = useAuth();
   if (status === 'loading') return null;
-  if (status === 'authenticated') return <Navigate to="/dashboard" replace />;
+  if (status === 'authenticated') return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 

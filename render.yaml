@@ -31,6 +31,14 @@ services:
         sync: false                  # (Render sets RENDER_EXTERNAL_URL, used for Google's redirect URL)
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      - key: SPRING_MAIL_HOST        # optional SMTP for "forgot password" emails - see docs/DEPLOYMENT.md
+        sync: false
+      - key: SPRING_MAIL_PORT
+        value: "587"
+      - key: SPRING_MAIL_USERNAME
+        sync: false
+      - key: SPRING_MAIL_PASSWORD
+        sync: false
       - key: APP_ADMIN_EMAIL
         sync: false                  # you type these in the dashboard when creating the Blueprint
       - key: APP_ADMIN_PASSWORD

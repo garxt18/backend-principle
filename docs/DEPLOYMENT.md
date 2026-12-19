@@ -109,6 +109,26 @@ How accounts are matched:
 - Error `redirect_uri_mismatch` from Google = the redirect URI in step 3 does not match your site address
   exactly (https, no trailing slash).
 
+## Password reset emails ("Forgot password?") - optional, 5 minutes
+
+The login page has a **Forgot password?** link. It emails a one-time link that works for 30 minutes. Without
+an SMTP server the app still works: the link is printed in the app log (fine on your own laptop).
+
+Any SMTP server works. The simplest free option is your Gmail account with an **app password**:
+
+1. Turn on 2-Step Verification for the Google account, then open https://myaccount.google.com/apppasswords
+   and create an app password named `Backend Playground`.
+2. Render -> your web service -> **Environment** -> add:
+   - `SPRING_MAIL_HOST` = `smtp.gmail.com`
+   - `SPRING_MAIL_PORT` = `587`
+   - `SPRING_MAIL_USERNAME` = your Gmail address
+   - `SPRING_MAIL_PASSWORD` = the 16-character app password
+   - optional `APP_MAIL_FROM` = the sender address (defaults to `SPRING_MAIL_USERNAME`)
+3. Save. After the redeploy, use **Forgot password?** on the login page and check your inbox.
+
+Brevo, Resend or Mailjet work the same way with their SMTP host, port and credentials. Links point at
+`APP_PUBLIC_URL` (Render fills in `RENDER_EXTERNAL_URL` automatically).
+
 ---
 
 ## Option B - Oracle Cloud "Always Free" VM (never sleeps, free)
@@ -197,6 +217,7 @@ Any platform that runs a Dockerfile works. Give it:
 | `PORT` | usually set by the platform automatically; the app listens on it |
 | `APP_ADMIN_EMAIL`, `APP_ADMIN_PASSWORD` | optional first admin |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_PUBLIC_URL` | optional "Continue with Google" (see above) |
+| `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `APP_MAIL_FROM` | optional SMTP for password reset emails (see above) |
 
 Health check path: `/actuator/health/readiness`.
 

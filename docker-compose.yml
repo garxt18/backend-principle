@@ -33,6 +33,11 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}          # optional "Continue with Google"
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-}          # optional SMTP for "forgot password" emails
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+      APP_MAIL_FROM: ${APP_MAIL_FROM:-}
       LOG_FORMAT: ${LOG_FORMAT:-}
 
 volumes:

@@ -6,13 +6,14 @@ import com.backendprinciple.playground.common.security.AuthUser;
 import com.backendprinciple.playground.common.security.CurrentUser;
 import com.backendprinciple.playground.common.web.PageResponse;
 import com.backendprinciple.playground.lab.LabProjectRepository;
-import com.backendprinciple.playground.planly.StudySessionRepository;
+import com.backendprinciple.playground.progress.TopicProgressRepository;
 import com.backendprinciple.playground.user.Role;
 import com.backendprinciple.playground.user.User;
 import com.backendprinciple.playground.user.UserDto;
 import com.backendprinciple.playground.user.UserRepository;
 import java.time.Clock;
-import java.time.LocalDate;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -32,15 +33,15 @@ public class AdminController {
 
     private final UserRepository users;
     private final LabProjectRepository projects;
-    private final StudySessionRepository sessions;
+    private final TopicProgressRepository progress;
     private final RefreshTokenService refreshTokens;
     private final Clock clock;
 
-    public AdminController(UserRepository users, LabProjectRepository projects, StudySessionRepository sessions,
+    public AdminController(UserRepository users, LabProjectRepository projects, TopicProgressRepository progress,
                            RefreshTokenService refreshTokens, Clock clock) {
         this.users = users;
         this.projects = projects;
-        this.sessions = sessions;
+        this.progress = progress;
         this.refreshTokens = refreshTokens;
         this.clock = clock;
     }
@@ -53,8 +54,8 @@ public class AdminController {
 
     @GetMapping("/stats")
     public Stats stats() {
-        LocalDate weekAgo = LocalDate.now(clock).minusDays(7);
-        return new Stats(users.count(), projects.count(), sessions.countDistinctUsersSince(weekAgo));
+        Instant weekAgo = clock.instant().minus(Duration.ofDays(7));
+        return new Stats(users.count(), projects.count(), progress.countDistinctUsersActiveSince(weekAgo));
     }
 
     @GetMapping("/users")

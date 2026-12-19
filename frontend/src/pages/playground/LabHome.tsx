@@ -18,10 +18,10 @@ export default function LabHome() {
 
   return (
     <div className="container page">
-      <div className="page-header">
+      <div className="page-header track-hero">
         <div>
-          <div className="eyebrow">Rebuild Lab</div>
-          <h1>Rebuild real projects, line by line</h1>
+          <div className="eyebrow">Backend Playground · Rebuild Lab</div>
+          <h1>Study any codebase, <span className="gradient-text">file by file</span></h1>
           <p>Upload a Spring Boot or Next.js project. The Lab orders the files the way a senior engineer builds them and explains every line - what it does and why - while you retype it.</p>
           <p className="small muted" style={{ marginTop: 6 }}>
             <strong>Spring Boot:</strong> pom.xml → config → schema → entities → repositories → DTOs → services → controllers → tests → Docker<br />
@@ -61,7 +61,7 @@ function ProjectCard({ p }: { p: LabProject }) {
   return (
     <div className="card card-hover">
       <div className="row-between">
-        <Link to={`/lab/p/${p.id}`} className="row" style={{ flexWrap: 'nowrap', minWidth: 0 }}>
+        <Link to={`/playground/p/${p.id}`} className="row" style={{ flexWrap: 'nowrap', minWidth: 0 }}>
           <span className="feature-icon" style={{ width: 34, height: 34, flex: 'none' }}><FolderGit2 size={18} /></span>
           <span style={{ minWidth: 0 }}>
             <span className="row" style={{ gap: 8, flexWrap: 'nowrap', minWidth: 0 }}>
@@ -73,7 +73,7 @@ function ProjectCard({ p }: { p: LabProject }) {
         </Link>
         <div className="row">
           {!p.template && <Button size="sm" variant="ghost" icon aria-label={`Delete ${p.name}`} onClick={() => setConfirm(true)}><Trash2 size={15} /></Button>}
-          <Link to={`/lab/p/${p.id}`} className="btn btn-sm btn-primary">Open</Link>
+          <Link to={`/playground/p/${p.id}`} className="btn btn-sm btn-primary">Open</Link>
         </div>
       </div>
       {p.description && <p className="small muted" style={{ marginTop: 10 }}>{p.description}</p>}
@@ -108,7 +108,7 @@ function Upload() {
       qc.invalidateQueries({ queryKey: keys.labProjects });
       toast(`Imported ${res.project.fileCount} files`);
       if (res.skipped.length) setSkipped(res.skipped);
-      navigate(`/lab/p/${res.project.id}`);
+      navigate(`/playground/p/${res.project.id}`);
     },
     onError: (e) => toast(e.message, 'error'),
   });

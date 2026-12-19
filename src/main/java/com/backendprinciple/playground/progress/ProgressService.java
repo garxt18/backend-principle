@@ -1,12 +1,13 @@
 package com.backendprinciple.playground.progress;
 
-import com.backendprinciple.playground.planly.StudySessionRepository;
 import com.backendprinciple.playground.roadmap.RoadmapDtos.LevelDto;
 import com.backendprinciple.playground.roadmap.RoadmapDtos.TopicDto;
 import com.backendprinciple.playground.roadmap.RoadmapService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -20,14 +21,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProgressService {
 
     private final TopicProgressRepository progress;
-    private final StudySessionRepository sessions;
     private final RoadmapService roadmap;
     private final Clock clock;
 
-    public ProgressService(TopicProgressRepository progress, StudySessionRepository sessions,
-                           RoadmapService roadmap, Clock clock) {
+    public ProgressService(TopicProgressRepository progress, RoadmapService roadmap, Clock clock) {
         this.progress = progress;
-        this.sessions = sessions;
         this.roadmap = roadmap;
         this.clock = clock;
     }
@@ -45,7 +43,7 @@ public class ProgressService {
     }
 
     public record Summary(int percent, int topicsDone, int topicsTotal, int hoursDone, int hoursTotal,
-                          int currentStreakDays, int minutesLast7Days, List<LevelProgress> levels,
+                          int currentStreakDays, int topicsDoneLast7Days, List<LevelProgress> levels,
                           List<TopicProgressDto> topics) {
     }
 
@@ -86,12 +84,26 @@ public class ProgressService {
         int hoursDone = levels.stream().mapToInt(LevelProgress::hoursDone).sum();
         int hoursTotal = levels.stream().mapToInt(LevelProgress::hoursTotal).sum();
 
+        // A day counts towards the streak when you started, finished or updated any topic on it.
         LocalDate today = LocalDate.now(clock);
-        int streak = StreakCalculator.currentStreak(sessions.findStudyDatesSince(userId, today.minusDays(400)), today);
-        int minutes = sessions.sumMinutesSince(userId, today.minusDays(6));
+        ZoneId zone = clock.getZone();
+        Set<LocalDate> activeDays = new HashSet<>();
+        for (TopicProgress p : byTopic.values()) {
+            for (Instant at : new Instant[] {p.getStartedAt(), p.getCompletedAt(), p.getUpdatedAt()}) {
+                if (at != null) {
+                    activeDays.add(LocalDate.ofInstant(at, zone));
+                }
+            }
+        }
+        int streak = StreakCalculator.currentStreak(activeDays, today);
+        Instant weekAgo = today.minusDays(6).atStartOfDay(zone).toInstant();
+        int doneThisWeek = (int) byTopic.values().stream()
+                .filter(p -> p.getStatus() == TopicStatus.DONE && p.getCompletedAt() != null
+                        && !p.getCompletedAt().isBefore(weekAgo))
+                .count();
 
         return new Summary(percent(hoursDone, hoursTotal), topicsDone, topicsTotal, hoursDone, hoursTotal,
-                streak, minutes, levels, byTopic.values().stream().map(TopicProgressDto::from).toList());
+                streak, doneThisWeek, levels, byTopic.values().stream().map(TopicProgressDto::from).toList());
     }
 
     private static LevelProgress levelProgress(LevelDto l, Set<Long> done) {

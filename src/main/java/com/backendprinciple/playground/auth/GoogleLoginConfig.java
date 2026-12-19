@@ -29,7 +29,7 @@ import org.springframework.security.web.context.RequestAttributeSecurityContextR
  * <pre>
  * Browser -> /oauth2/authorization/google -> Google sign-in -> /login/oauth2/code/google?code=...
  *         -> Spring exchanges the code, verifies Google's signed ID token -> onGoogleLogin()
- *         -> our own refresh cookie is set -> redirect to /dashboard -> the React app refreshes as usual
+ *         -> our own refresh cookie is set -> redirect to the home page -> the React app refreshes as usual
  * </pre>
  * Only these redirect URLs use a (short-lived) HTTP session, to remember the OAuth "state"; the API stays
  * stateless. Active only when app.google.client-id and client-secret are set.
@@ -77,7 +77,7 @@ public class GoogleLoginConfig {
                         Boolean.TRUE.equals(google.getEmailVerified()), google.getFullName());
                 response.addHeader(HttpHeaders.SET_COOKIE, AuthController.refreshCookie(jwt, session.refreshToken(),
                         jwt.refreshTokenTtl().toSeconds()).toString());
-                finish(request, response, "/dashboard");
+                finish(request, response, "/");
             } catch (ApiException e) {
                 finish(request, response, "/login?error=" + (e.getMessage().contains("disabled") ? "disabled" : "unverified"));
             }

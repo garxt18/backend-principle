@@ -65,7 +65,7 @@ class GoogleLoginIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void successfulGoogleLoginSetsOurRefreshCookieAndOpensTheDashboard() throws Exception {
+    void successfulGoogleLoginSetsOurRefreshCookieAndOpensTheHomePage() throws Exception {
         String email = email("asha");
         OidcIdToken idToken = new OidcIdToken("id-token", Instant.now(), Instant.now().plusSeconds(60), Map.of(
                 "sub", "google-" + UUID.randomUUID(), "email", email, "email_verified", true, "name", "Asha Rao"));
@@ -76,7 +76,7 @@ class GoogleLoginIntegrationTest extends AbstractIntegrationTest {
         GoogleLoginConfig.onGoogleLogin(authService, jwt)
                 .onAuthenticationSuccess(request, response, new OAuth2AuthenticationToken(user, List.of(), "google"));
 
-        assertThat(response.getRedirectedUrl()).isEqualTo("/dashboard");
+        assertThat(response.getRedirectedUrl()).isEqualTo("/");
         Cookie refresh = response.getCookie("pg_refresh");
         assertThat(refresh).isNotNull();
         assertThat(refresh.isHttpOnly()).isTrue();

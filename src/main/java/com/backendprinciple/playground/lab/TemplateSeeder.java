@@ -44,7 +44,7 @@ public class TemplateSeeder implements ApplicationRunner {
                             + "server actions, REST route handlers behind proxy.ts, and server + client components."),
             new Template("backend-playground-v2", "backend-playground", "Backend Playground (this app)",
                     "The full source of this platform: JWT auth with refresh-token rotation, rate limiting, "
-                            + "caching, Planly planner, DSA sheet and the Rebuild Lab. The advanced rebuild."));
+                            + "caching and the Rebuild Lab. The advanced rebuild."));
 
     private final LabService lab;
     private final LabProjectRepository projects;
