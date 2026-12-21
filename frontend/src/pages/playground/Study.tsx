@@ -2,7 +2,7 @@ import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { clsx } from 'clsx';
 import { AlertTriangle, BookOpenText, CheckCircle2, Eye, Network, RotateCcw, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ErrorState, PageSkeleton } from '../../components/ui';
 import { api } from '../../lib/api';
 import { checkCode, type Problem } from '../../lib/codeCheck';
@@ -20,7 +20,7 @@ export default function Study() {
   const { fileId = '' } = useParams();
   const file = useQuery({ queryKey: keys.labFile(fileId), queryFn: () => api<LabFile>(`/api/lab/files/${fileId}`) });
   if (file.isPending) return <div className="container"><PageSkeleton /></div>;
-  if (file.error) return <div className="container page"><ErrorState error={file.error} /></div>;
+  if (file.error && !file.data) return <div className="container page"><ErrorState error={file.error} /></div>;
   return <StudyView key={fileId} file={file.data!} />;
 }
 
@@ -33,6 +33,7 @@ function StudyView({ file }: { file: LabFile }) {
   const [caretLine, setCaretLine] = useState(1);
   const editor = useRef<HTMLTextAreaElement>(null);
   const gutter = useRef<HTMLDivElement>(null);
+  const leaving = useRef(false);
 
   const insights = useQuery({ queryKey: keys.labInsights(file.projectId), queryFn: () => api<Insights>(`/api/lab/projects/${file.projectId}/insights`), staleTime: Infinity });
   const symbols = useQuery({ queryKey: keys.labSymbols(file.id), queryFn: () => api<FileSymbols>(`/api/lab/files/${file.id}/symbols`), staleTime: Infinity });
@@ -40,8 +41,12 @@ function StudyView({ file }: { file: LabFile }) {
   const edited = code !== original;
   useEffect(() => {
     const t = window.setTimeout(() => {
-      if (edited) localStorage.setItem(storageKey(file.id), code);
-      else localStorage.removeItem(storageKey(file.id));
+      try {
+        if (edited) localStorage.setItem(storageKey(file.id), code);
+        else localStorage.removeItem(storageKey(file.id));
+      } catch {
+        // Browser storage is full: the edit still works, it just will not be there after a reload.
+      }
     }, 300);
     return () => window.clearTimeout(t);
   }, [code, edited, file.id]);
@@ -64,6 +69,13 @@ function StudyView({ file }: { file: LabFile }) {
     ta.scrollTop = Math.max(0, (line - 4) * lineHeight);
     setCaretLine(line);
   };
+  // Links from the search, the architecture and the error helper point at one line.
+  const [params] = useSearchParams();
+  const wantedLine = Number(params.get('line')) || null;
+  useEffect(() => {
+    if (wantedLine) goTo(Math.min(wantedLine, code.split('\n').length));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per link, not again after every typed letter
+  }, [wantedLine]);
   const trackCaret = () => {
     const ta = editor.current;
     if (ta) setCaretLine(ta.value.slice(0, ta.selectionStart).split('\n').length);
@@ -87,7 +99,7 @@ function StudyView({ file }: { file: LabFile }) {
       <div className="study-split">
         <section className="study-code" aria-label="Code">
           <div className="study-code-bar">
-            <span className="tiny subtle">Edit anything. Your changes stay in this browser and never touch the uploaded project.</span>
+            <span className="tiny subtle">Edit anything. Your changes stay in this browser and never touch the uploaded project. Tab indents; press Esc, then Tab, to leave the editor.</span>
             <span className={clsx('study-status', problems.length ? 'bad' : 'ok')}>
               {problems.length ? <><AlertTriangle size={13} /> {problems.length} problem{problems.length === 1 ? '' : 's'}</> : <><CheckCircle2 size={13} /> No problems found</>}
             </span>
@@ -110,9 +122,13 @@ function StudyView({ file }: { file: LabFile }) {
               onChange={(e) => { setCode(e.target.value); trackCaret(); }}
               onKeyUp={trackCaret}
               onClick={trackCaret}
+              onBlur={() => { leaving.current = false; }}
               onScroll={(e) => { if (gutter.current) gutter.current.scrollTop = e.currentTarget.scrollTop; }}
               onKeyDown={(e) => {
-                if (e.key === 'Tab' && !e.shiftKey) {
+                // Tab indents, so without a way out keyboard users would be stuck here: Escape, then Tab, leaves.
+                if (e.key === 'Escape') leaving.current = true;
+                else if (e.key !== 'Tab') leaving.current = false;
+                if (e.key === 'Tab' && !e.shiftKey && !leaving.current) {
                   e.preventDefault();
                   const ta = e.currentTarget;
                   const { selectionStart: s, selectionEnd: end } = ta;

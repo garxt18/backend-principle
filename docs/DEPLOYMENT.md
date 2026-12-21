@@ -44,8 +44,10 @@ query, so you do not need to keep it awake - only the web service.
 2. Dashboard -> **New** -> **Blueprint** -> select the `backend-principle` repository.
 3. Render reads `render.yaml` and asks for the values marked `sync: false`:
    - `DATABASE_URL` - the Neon connection string from step 1
-   - `APP_ADMIN_EMAIL` - your email (becomes the admin account)
-   - `APP_ADMIN_PASSWORD` - at least 12 characters
+   - `APP_ADMIN_EMAIL` - your email
+   - `APP_ADMIN_PASSWORD` - 12 to 72 characters. The admin account is created with this password on startup.
+     If an account with that email already exists and is not an admin or linked to Google or GitHub, its password is replaced
+     with this one and it is logged out everywhere, so nobody else can have claimed it first.
 4. Click **Apply**. Render builds the Docker image (~5-8 minutes the first time) and starts it.
 5. Open the URL Render shows (e.g. `https://backend-playground.onrender.com`) and log in.
 
@@ -109,6 +111,19 @@ How accounts are matched:
 - Error `redirect_uri_mismatch` from Google = the redirect URI in step 3 does not match your site address
   exactly (https, no trailing slash).
 
+## GitHub sign-in ("Continue with GitHub") - optional, 5 minutes
+
+1. Open https://github.com/settings/developers -> **OAuth Apps** -> **New OAuth App**.
+   - **Homepage URL**: `https://<your-app>.onrender.com`
+   - **Authorization callback URL**: `https://<your-app>.onrender.com/login/oauth2/code/github`
+2. **Register application**, copy the **Client ID**, then **Generate a new client secret** and copy it too.
+3. Add `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to the environment, exactly like the Google values above.
+
+A GitHub OAuth App has one callback address. To try it on your own computer, register a second app with
+`http://localhost:8080` and `http://localhost:8080/login/oauth2/code/github`, and put its values into `.env`.
+
+Accounts are matched by email like with Google. The app asks GitHub for the primary email and only accepts a verified one.
+
 ## Password reset emails ("Forgot password?") - optional, 5 minutes
 
 The login page has a **Forgot password?** link. It emails a one-time link that works for 30 minutes. Without
@@ -127,7 +142,8 @@ Any SMTP server works. The simplest free option is your Gmail account with an **
 3. Save. After the redeploy, use **Forgot password?** on the login page and check your inbox.
 
 Brevo, Resend or Mailjet work the same way with their SMTP host, port and credentials. Links point at
-`APP_PUBLIC_URL` (Render fills in `RENDER_EXTERNAL_URL` automatically).
+`APP_PUBLIC_URL` (Render fills in `RENDER_EXTERNAL_URL` automatically). On other hosts you must set it: without it the
+app sends no reset links, because it cannot trust the address a visitor claims to be on.
 
 ---
 
@@ -229,11 +245,14 @@ Any platform that runs a Dockerfile works. Give it:
 | Variable | Value |
 |---|---|
 | `DATABASE_URL` | the `postgres://...` connection string of a PostgreSQL database (or `DB_URL` + `DB_USERNAME` + `DB_PASSWORD`) |
-| `APP_JWT_SECRET` | 32+ random characters |
+| `APP_JWT_SECRET` | 32+ random characters. If empty, a new one is made at every start and everyone is logged out |
 | `APP_SECURE_COOKIE` | `true` (the platform serves HTTPS) |
 | `PORT` | usually set by the platform automatically; the app listens on it |
-| `APP_ADMIN_EMAIL`, `APP_ADMIN_PASSWORD` | optional first admin |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_PUBLIC_URL` | optional "Continue with Google" (see above) |
+| `APP_ADMIN_EMAIL`, `APP_ADMIN_PASSWORD` | optional first admin (password 12 to 72 characters) |
+| `APP_PUBLIC_URL` | the address of your site, e.g. `https://learn.example.com`. Without it no password reset emails are sent |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional "Continue with Google" (see above) |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | optional "Continue with GitHub" (see above) |
+| `LAB_MAX_UPLOAD` | the largest zip people may import, `100MB` if not set |
 | `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, `APP_MAIL_FROM` | optional SMTP for password reset emails (see above) |
 | `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`, `AI_MODEL`, `AI_DAILY_LIMIT`, `AI_PROVIDER` | optional AI explanations in the playground (see above) |
 
@@ -244,11 +263,12 @@ Health check path: `/actuator/health/readiness`.
 ## Production checklist
 
 - [ ] `APP_JWT_SECRET` is long and random, and never committed to Git
+- [ ] `APP_PUBLIC_URL` is set (Render does this for you)
 - [ ] `APP_SECURE_COOKIE=true` (the site is served over HTTPS)
 - [ ] The database is not reachable from the internet
 - [ ] The database will not expire (Neon or your own server - not a free Render Postgres)
 - [ ] Something pings the app every 10 minutes if it runs on a free plan that sleeps (option A, step 3)
 - [ ] Database backups are scheduled (options B/C) or provided by the platform
-- [ ] An admin account exists (`APP_ADMIN_EMAIL` / `APP_ADMIN_PASSWORD`), then those two variables can be removed
+- [ ] An admin account exists (`APP_ADMIN_EMAIL` / `APP_ADMIN_PASSWORD`), then `APP_ADMIN_PASSWORD` can be removed; keep `APP_ADMIN_EMAIL`, so nobody can sign up with it
 - [ ] `LOG_FORMAT=ecs` for JSON logs
 - [ ] You opened the site on your phone and it works

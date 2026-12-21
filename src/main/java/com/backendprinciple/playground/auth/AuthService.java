@@ -1,13 +1,14 @@
 package com.backendprinciple.playground.auth;
 
 import com.backendprinciple.playground.common.error.ApiException;
-import com.backendprinciple.playground.user.PreferredLanguage;
+import com.backendprinciple.playground.common.security.SecureTokens;
 import com.backendprinciple.playground.user.Role;
 import com.backendprinciple.playground.user.User;
 import com.backendprinciple.playground.user.UserDto;
 import com.backendprinciple.playground.user.UserRepository;
 import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,7 +22,7 @@ public class AuthService {
     private final RefreshTokenService refreshTokens;
     /** Hash of a random string: used to spend the same CPU time when the email does not exist. */
     private final String dummyHash;
-    /** APP_ADMIN_EMAIL: the one address that becomes an admin, however it signs up (email or Google). */
+    /** APP_ADMIN_EMAIL: becomes an admin once Google or GitHub confirms who owns it (or see AdminBootstrap). */
     private final String adminEmail;
 
     public AuthService(UserRepository users, PasswordEncoder passwordEncoder,
@@ -40,22 +41,23 @@ public class AuthService {
     }
 
     @Transactional
-    public Session register(String email, String password, String displayName, PreferredLanguage language) {
+    public Session register(String email, String password, String displayName) {
         String normalized = User.normalizeEmail(email);
         if (users.existsByEmail(normalized)) {
             throw ApiException.conflict("An account with this email already exists");
         }
-        User user = new User(normalized, passwordEncoder.encode(password), displayName, roleFor(normalized));
-        if (language != null) {
-            user.setPreferredLanguage(language);
+        if (isAdminEmail(normalized)) {
+            // We do not verify emails here, so anyone could type the owner's address and become admin.
+            throw new ApiException(HttpStatus.FORBIDDEN, "reserved_email", "This email is reserved for the site owner. "
+                    + "If that is you: use \"Continue with Google\" or GitHub, or set APP_ADMIN_PASSWORD on the server and log in with it.");
         }
+        User user = new User(normalized, passwordEncoder.encode(password), displayName, Role.USER);
         users.save(user);
         return startSession(user);
     }
 
-    /** Everyone signs up as USER, except the address configured in APP_ADMIN_EMAIL. */
-    private Role roleFor(String normalizedEmail) {
-        return !adminEmail.isEmpty() && adminEmail.equals(normalizedEmail) ? Role.ADMIN : Role.USER;
+    private boolean isAdminEmail(String normalizedEmail) {
+        return !adminEmail.isEmpty() && adminEmail.equals(normalizedEmail);
     }
 
     @Transactional
@@ -65,8 +67,9 @@ public class AuthService {
         String hash = found.map(User::getPasswordHash).orElse(dummyHash);
         boolean ok = passwordEncoder.matches(password, hash);
         if (found.isPresent() && !found.get().hasPassword()) {
-            throw ApiException.unauthorized("This account signs in with Google - use \"Continue with Google\" "
-                    + "(you can add a password later in Settings)");
+            String provider = (found.get().getGoogleSubject() != null ? SocialProvider.GOOGLE : SocialProvider.GITHUB).label();
+            throw ApiException.unauthorized("This account signs in with " + provider + " - use \"Continue with " + provider
+                    + "\" (you can add a password later in Settings)");
         }
         if (found.isEmpty() || !ok) {
             throw ApiException.unauthorized("Invalid email or password");
@@ -78,31 +81,46 @@ public class AuthService {
         return startSession(user);
     }
 
+    /** Called after Spring Security has verified Google's signed ID token. */
+    @Transactional
+    public Session loginWithGoogle(String subject, String email, boolean emailVerified, String name) {
+        return loginWith(SocialProvider.GOOGLE, users.findByGoogleSubject(subject), subject, email, emailVerified, name);
+    }
+
+    /** Called with the address GitHub says is verified (see {@link GitHubUserService}). */
+    @Transactional
+    public Session loginWithGitHub(String subject, String email, boolean emailVerified, String name) {
+        return loginWith(SocialProvider.GITHUB, users.findByGithubSubject(subject), subject, email, emailVerified, name);
+    }
+
     /**
-     * "Continue with Google": called after Spring Security has verified Google's signed ID token.
      * <ol>
-     *   <li>Known Google account (by its stable "sub") -> that user.</li>
-     *   <li>Otherwise an existing account with the same (Google-verified) email is linked. Its password is
-     *       reset and its sessions are ended - see {@link User#linkGoogle}.</li>
+     *   <li>Known Google or GitHub account (by its stable id) -> that user.</li>
+     *   <li>Otherwise an existing account with the same verified email is linked. If nobody had proven to own that email
+     *       before, its password is reset and its sessions are ended - see {@link User#link}.</li>
      *   <li>Otherwise a new account is created.</li>
      * </ol>
      */
-    @Transactional
-    public Session loginWithGoogle(String subject, String email, boolean emailVerified, String name) {
+    private Session loginWith(SocialProvider provider, Optional<User> known, String subject, String email, boolean emailVerified, String name) {
         if (!emailVerified || email == null || email.isBlank()) {
-            throw ApiException.unauthorized("Your Google account's email is not verified");
+            throw ApiException.unauthorized("Your " + provider.label() + " account's email is not verified");
         }
-        User user = users.findByGoogleSubject(subject).orElse(null);
+        User user = known.orElse(null);
         if (user == null) {
             String normalized = User.normalizeEmail(email);
             user = users.findByEmail(normalized).orElse(null);
             if (user != null) {
-                user.linkGoogle(subject, unusablePasswordHash());
-                refreshTokens.revokeAllForUser(user.getId());
+                if (!user.emailProven()) {
+                    refreshTokens.revokeAllForUser(user.getId());
+                }
+                user.link(provider, subject, unusablePasswordHash());
             } else {
-                user = new User(normalized, unusablePasswordHash(), displayNameFor(name, normalized), roleFor(normalized));
-                user.linkGoogle(subject, user.getPasswordHash());
+                user = new User(normalized, unusablePasswordHash(), displayNameFor(name, normalized, provider), Role.USER);
+                user.link(provider, subject, user.getPasswordHash());
                 users.save(user);
+            }
+            if (isAdminEmail(normalized)) {
+                user.setRole(Role.ADMIN); // the provider has verified that this person owns the address
             }
         }
         if (!user.isEnabled()) {
@@ -113,15 +131,13 @@ public class AuthService {
 
     /** A BCrypt hash of 32 random bytes nobody knows - "no password" without a nullable column. */
     private String unusablePasswordHash() {
-        byte[] random = new byte[32];
-        new java.security.SecureRandom().nextBytes(random);
-        return passwordEncoder.encode(java.util.HexFormat.of().formatHex(random));
+        return passwordEncoder.encode(SecureTokens.random());
     }
 
-    private static String displayNameFor(String name, String email) {
+    private static String displayNameFor(String name, String email, SocialProvider provider) {
         String n = name == null || name.isBlank() ? email.substring(0, email.indexOf('@')) : name.strip();
         if (n.length() < 2) {
-            n = n + " (Google)";
+            n = n + " (" + provider.label() + ")";
         }
         return n.length() > 80 ? n.substring(0, 80) : n;
     }

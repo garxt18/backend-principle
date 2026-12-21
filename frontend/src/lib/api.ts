@@ -84,6 +84,15 @@ function nonJsonMessage(status: number) {
   return `Request failed (${status}).`;
 }
 
+/** fetch, but a missing connection becomes a message people understand instead of "Failed to fetch". */
+async function send(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, { ...init, credentials: 'same-origin' });
+  } catch {
+    throw new ApiError(0, { detail: 'Could not reach the server. Check your internet connection and try again.' });
+  }
+}
+
 interface Options {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -101,7 +110,7 @@ export async function api<T>(path: string, { method = 'GET', body, form, retry =
     payload = JSON.stringify(body);
   }
 
-  const res = await fetch(path, { method, headers, body: payload, credentials: 'same-origin' });
+  const res = await send(path, { method, headers, body: payload });
 
   if (res.status === 401 && retry && !path.startsWith('/api/auth/')) {
     const session = await refreshSession();
@@ -129,7 +138,7 @@ export async function api<T>(path: string, { method = 'GET', body, form, retry =
 export async function downloadFile(path: string, fallbackName: string, retry = true): Promise<void> {
   const headers: Record<string, string> = {};
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-  const res = await fetch(path, { headers, credentials: 'same-origin' });
+  const res = await send(path, { headers });
   if (res.status === 401 && retry) {
     if (await refreshSession()) return downloadFile(path, fallbackName, false);
     onSessionExpired();

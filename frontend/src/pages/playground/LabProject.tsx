@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { clsx } from 'clsx';
-import { ArrowLeft, CheckCircle2, ChevronDown, Database, Download, Keyboard, Laptop, LayoutGrid, MonitorSmartphone, Network, Play, Server, Sparkles, Upload } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronDown, Database, Download, Keyboard, Laptop, LayoutGrid, MonitorSmartphone, Network, Play, Search, Server, Share2, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Button, ErrorState, PageSkeleton, Progress } from '../../components/ui';
@@ -9,35 +9,39 @@ import { pct } from '../../lib/format';
 import { keys } from '../../lib/queries';
 import { useToast } from '../../lib/toast';
 import type { Insights, LabFileEntry, LabProjectDetail, SyncResult, Track } from '../../lib/types';
+import { ProjectSearch } from './ProjectSearch';
+import { ShareDialog } from './ShareDialog';
 import { Architecture } from './understand/Architecture';
 import { AiSection, BackendSection, DatabaseSection, FrontendSection, OverviewSection } from './understand/Sections';
 
-type Tab = 'overview' | 'backend' | 'database' | 'ai' | 'frontend' | 'map' | 'retype';
+type Tab = 'overview' | 'map' | 'search' | 'backend' | 'database' | 'ai' | 'frontend' | 'retype';
 
 const TABS: { id: Tab; label: string; icon: ReactNode }[] = [
   { id: 'overview', label: 'Overview', icon: <LayoutGrid size={15} /> },
+  { id: 'map', label: 'Architecture', icon: <Network size={15} /> },
+  { id: 'search', label: 'Search', icon: <Search size={15} /> },
   { id: 'backend', label: 'Backend', icon: <Server size={15} /> },
   { id: 'database', label: 'Database', icon: <Database size={15} /> },
   { id: 'ai', label: 'AI', icon: <Sparkles size={15} /> },
   { id: 'frontend', label: 'Frontend', icon: <MonitorSmartphone size={15} /> },
-  { id: 'map', label: 'Architecture', icon: <Network size={15} /> },
   { id: 'retype', label: 'Retype', icon: <Keyboard size={15} /> },
 ];
 
 /**
- * One uploaded project, explained. Backend comes first and frontend last; the architecture tab draws how it all
- * connects, and "Retype" keeps the original line-by-line rebuild mode.
+ * One project, explained. The architecture tab tells how it works as a story; the tabs after it show the details,
+ * backend first and frontend last, and "Retype" is the line-by-line rebuild mode.
  */
 export default function LabProject() {
   const { projectId = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const tab = (TABS.find((t) => t.id === params.get('tab'))?.id ?? 'overview') as Tab;
+  const [sharing, setSharing] = useState(false);
   const detail = useQuery({ queryKey: keys.labProject(projectId), queryFn: () => api<LabProjectDetail>(`/api/lab/projects/${projectId}`) });
   const insights = useQuery({ queryKey: keys.labInsights(projectId), queryFn: () => api<Insights>(`/api/lab/projects/${projectId}/insights`), staleTime: Infinity });
   const fileIds = useMemo(() => new Map((detail.data?.files ?? []).map((f) => [f.path, f.id])), [detail.data]);
 
   if (detail.isPending) return <div className="container"><PageSkeleton /></div>;
-  if (detail.error) return <div className="container page"><ErrorState error={detail.error} /></div>;
+  if (detail.error && !detail.data) return <div className="container page"><ErrorState error={detail.error} /></div>;
   const d = detail.data!;
   const counts: Partial<Record<Tab, number>> = insights.data ? {
     backend: insights.data.endpoints.length,
@@ -48,13 +52,19 @@ export default function LabProject() {
 
   return (
     <div className="container page">
-      <Link to="/playground" className="small muted row" style={{ marginBottom: 12 }}><ArrowLeft size={14} /> Backend Playground</Link>
+      <Link to="/#projects" className="small muted row" style={{ marginBottom: 12 }}><ArrowLeft size={14} /> All projects</Link>
       <div className="page-header">
         <div>
           <div className="eyebrow">{d.project.stackLabel}</div>
           <h1>{d.project.name}</h1>
-          <p>{d.project.description || `${d.project.fileCount} files · ${d.project.totalLines.toLocaleString()} lines`}</p>
+          <p>
+            {d.project.description || `${d.project.fileCount} files · ${d.project.totalLines.toLocaleString()} lines`}
+            {d.project.sharedBy && <> · shared by {d.project.sharedBy}, read only</>}
+            {d.project.sourceUrl && <> · <a className="link" href={d.project.sourceUrl} target="_blank" rel="noopener noreferrer">GitHub</a></>}
+          </p>
         </div>
+        {d.project.owned && <Button onClick={() => setSharing(true)}><Share2 size={15} /> Share</Button>}
+        {sharing && <ShareDialog projectId={projectId} name={d.project.name} onClose={() => setSharing(false)} />}
       </div>
 
       <nav className="u-tabs" aria-label="Project sections">
@@ -66,14 +76,14 @@ export default function LabProject() {
       </nav>
 
       <div className="u-body" key={tab}>
-        {tab === 'retype' ? <Retype d={d} projectId={projectId} /> : insights.isPending ? <PageSkeleton /> : insights.error ? <ErrorState error={insights.error} /> : (
+        {tab === 'retype' ? <Retype d={d} projectId={projectId} /> : tab === 'search' ? <ProjectSearch projectId={projectId} /> : insights.isPending ? <PageSkeleton /> : insights.error && !insights.data ? <ErrorState error={insights.error} /> : (
           <>
             {tab === 'overview' && <OverviewSection data={insights.data!} fileIds={fileIds} />}
             {tab === 'backend' && <BackendSection data={insights.data!} fileIds={fileIds} />}
             {tab === 'database' && <DatabaseSection data={insights.data!} fileIds={fileIds} />}
             {tab === 'ai' && <AiSection data={insights.data!} fileIds={fileIds} />}
             {tab === 'frontend' && <FrontendSection data={insights.data!} fileIds={fileIds} />}
-            {tab === 'map' && <Architecture data={insights.data!} fileIds={fileIds} />}
+            {tab === 'map' && <Architecture name={d.project.name} data={insights.data!} fileIds={fileIds} />}
           </>
         )}
       </div>
@@ -132,7 +142,7 @@ function TrackCard({ icon, title, files, note }: { icon: ReactNode; title: strin
     <div className="card stat-card">
       <span className="stat-label">{icon} {title}</span>
       <span className="stat-value">{filesDone}<span className="subtle" style={{ fontSize: 14, fontWeight: 500 }}> / {files.length} files</span></span>
-      <Progress value={pct(done, lines || 1)} tone={files.length && filesDone === files.length ? 'success' : undefined} />
+      <Progress label={`${title}: lines retyped`} value={pct(done, lines || 1)} tone={files.length && filesDone === files.length ? 'success' : undefined} />
       <span className="stat-sub">{done.toLocaleString()} / {lines.toLocaleString()} lines · {note}</span>
     </div>
   );
@@ -159,7 +169,7 @@ function LayerList({ d, track }: { d: LabProjectDetail; track: Track }) {
               <Link key={f.id} to={`/playground/f/${f.id}`} className="file-row">
                 {f.completed ? <CheckCircle2 size={16} color="var(--success)" /> : <span className="timeline-dot" style={{ width: 9, height: 9 }} />}
                 <span className="path">{f.path}</span>
-                <Progress value={pct(f.linesCompleted, f.lineCount || 1)} tone={f.completed ? 'success' : undefined} className="progress-thin" />
+                <Progress label={`${f.path}: lines retyped`} value={pct(f.linesCompleted, f.lineCount || 1)} tone={f.completed ? 'success' : undefined} className="progress-thin" />
                 <span className="tiny subtle" style={{ textAlign: 'right' }}>{f.linesCompleted}/{f.lineCount}</span>
               </Link>
             ))}

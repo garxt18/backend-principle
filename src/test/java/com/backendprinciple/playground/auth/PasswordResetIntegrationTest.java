@@ -54,6 +54,21 @@ class PasswordResetIntegrationTest extends AbstractIntegrationTest {
                 .content("{\"email\":\"%s\",\"password\":\"new-password\"}".formatted(email))).andExpect(status().isOk());
     }
 
+    /** The Host header is chosen by the sender: a link built from it would hand the token to their server. */
+    @Test
+    void aForgedHostHeaderNeverEndsUpInTheEmail() throws Exception {
+        String email = "host-" + UUID.randomUUID() + "@example.com";
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"%s\",\"password\":\"old-password\",\"displayName\":\"Riya\"}".formatted(email)))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/auth/forgot-password").with(r -> {
+            r.setServerName("evil.example");
+            return r;
+        }).contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"%s\"}".formatted(email)))
+                .andExpect(status().isNoContent());
+        verify(mailer, never()).sendResetLink(anyString(), anyString(), anyString());
+    }
+
     @Test
     void unknownEmailGetsTheSameAnswerAndNoEmail() throws Exception {
         mvc.perform(post("/api/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)

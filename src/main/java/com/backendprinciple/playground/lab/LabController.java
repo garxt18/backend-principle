@@ -7,16 +7,21 @@ import com.backendprinciple.playground.lab.insight.ProjectInsights;
 import com.backendprinciple.playground.lab.insight.ProjectSymbols;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,8 +42,18 @@ public class LabController {
     private final LabSyncService sync;
     private final ZipProjectImporter importer;
     private final LabAiService ai;
+    private final GitHubDownloader github;
+    private final LabShareService shares;
+    private final LabExploreService explore;
+    private final DataSize maxUpload;
 
-    public LabController(LabService lab, LabSyncService sync, ZipProjectImporter importer, LabAiService ai) {
+    public LabController(LabService lab, LabSyncService sync, ZipProjectImporter importer, LabAiService ai,
+                         GitHubDownloader github, LabShareService shares, LabExploreService explore,
+                         @Value("${spring.servlet.multipart.max-file-size}") DataSize maxUpload) {
+        this.maxUpload = maxUpload;
+        this.github = github;
+        this.shares = shares;
+        this.explore = explore;
         this.ai = ai;
         this.lab = lab;
         this.sync = sync;
@@ -55,6 +70,15 @@ public class LabController {
     }
 
     public record NoteBody(@Size(max = 5000) String note) {
+    }
+
+    /** So the browser can refuse a file that is too large before sending it. */
+    public record Limits(long maxUploadBytes) {
+    }
+
+    @GetMapping("/limits")
+    public Limits limits() {
+        return new Limits(maxUpload.toBytes());
     }
 
     @GetMapping("/projects")
@@ -80,17 +104,85 @@ public class LabController {
             throw ApiException.badRequest("Choose a .zip file to upload");
         }
         var imported = read(file);
-        return lab.importProject(me.id(), name, description, imported);
+        return lab.importProject(me.id(), name, description, null, imported);
+    }
+
+    public record GitHubBody(@NotBlank @Size(max = 500) String url, @Size(max = 120) String name) {
+    }
+
+    /** Imports a public repository from its link. */
+    @PostMapping("/projects/github")
+    @ResponseStatus(HttpStatus.CREATED)
+    public LabService.ImportOutcome fromGitHub(@CurrentUser AuthUser me, @Valid @RequestBody GitHubBody body) throws IOException {
+        lab.requireRoomForAnother(me.id());
+        GitHubDownloader.Repo repo = GitHubDownloader.parse(body.url());
+        Path zip = github.download(repo);
+        try {
+            String name = body.name() == null || body.name().isBlank() ? repo.name() : body.name();
+            return lab.importProject(me.id(), name, null, repo.url(), importer.read(zip));
+        } finally {
+            Files.deleteIfExists(zip);
+        }
+    }
+
+    @GetMapping("/projects/{id}/search")
+    public LabExploreService.SearchResult search(@CurrentUser AuthUser me, @PathVariable UUID id,
+                                                 @RequestParam @Size(max = 200) String q) {
+        return explore.search(me.id(), id, q);
+    }
+
+    @GetMapping("/projects/{id}/compare/{other}")
+    public LabExploreService.Comparison compare(@CurrentUser AuthUser me, @PathVariable UUID id, @PathVariable UUID other) {
+        return explore.compare(me.id(), id, other);
+    }
+
+    @GetMapping("/projects/{id}/compare/{other}/file")
+    public LabExploreService.FileDiff compareFile(@CurrentUser AuthUser me, @PathVariable UUID id, @PathVariable UUID other,
+                                                  @RequestParam String path) {
+        return explore.diff(me.id(), id, other, path);
+    }
+
+    // ---- read-only sharing ------------------------------------------------------------------------
+
+    @GetMapping("/projects/{id}/share")
+    public LabShareService.ShareState shareState(@CurrentUser AuthUser me, @PathVariable UUID id) {
+        return shares.state(me.id(), id);
+    }
+
+    @PostMapping("/projects/{id}/share")
+    public LabShareService.ShareState share(@CurrentUser AuthUser me, @PathVariable UUID id) {
+        return shares.start(me.id(), id);
+    }
+
+    @DeleteMapping("/projects/{id}/share")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unshare(@CurrentUser AuthUser me, @PathVariable UUID id) {
+        shares.stop(me.id(), id);
+    }
+
+    public record JoinBody(@NotBlank @Size(max = 64) String token) {
+    }
+
+    /** Opens a share link. The token travels in the body, so it does not end up in server logs. */
+    @PostMapping("/shared")
+    public LabShareService.Joined join(@CurrentUser AuthUser me, @Valid @RequestBody JoinBody body) {
+        return shares.join(me.id(), body.token());
+    }
+
+    @DeleteMapping("/shared/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void leave(@CurrentUser AuthUser me, @PathVariable UUID id) {
+        shares.leave(me.id(), id);
     }
 
     /** Moves the multipart temp file to our own temp file (no copy through memory, whatever its size). */
     private ZipProjectImporter.ImportResult read(MultipartFile file) throws IOException {
-        java.nio.file.Path tmp = java.nio.file.Files.createTempFile("lab-upload-", ".zip");
+        Path tmp = Files.createTempFile("lab-upload-", ".zip");
         try {
             file.transferTo(tmp);
             return importer.read(tmp);
         } finally {
-            java.nio.file.Files.deleteIfExists(tmp);
+            Files.deleteIfExists(tmp);
         }
     }
 

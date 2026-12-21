@@ -1,7 +1,7 @@
 package com.backendprinciple.playground.auth;
 
 import com.backendprinciple.playground.common.error.ApiException;
-import com.backendprinciple.playground.user.PreferredLanguage;
+import com.backendprinciple.playground.common.validation.ValidPassword;
 import com.backendprinciple.playground.user.UserDto;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -31,31 +31,30 @@ public class AuthController {
 
     private final AuthService authService;
     private final JwtProperties props;
-    private final GoogleLoginProperties google;
+    private final SocialLoginProperties social;
     private final PasswordResetService passwordReset;
 
-    public AuthController(AuthService authService, JwtProperties props, GoogleLoginProperties google,
+    public AuthController(AuthService authService, JwtProperties props, SocialLoginProperties social,
                           PasswordResetService passwordReset) {
         this.authService = authService;
         this.props = props;
-        this.google = google;
+        this.social = social;
         this.passwordReset = passwordReset;
     }
 
     /** Which sign-in buttons the login page should show. */
-    public record Providers(boolean google) {
+    public record Providers(boolean google, boolean github) {
     }
 
     @GetMapping("/providers")
     public Providers providers() {
-        return new Providers(google.enabled());
+        return new Providers(social.google().configured(), social.github().configured());
     }
 
     public record RegisterRequest(
             @NotBlank @Email @Size(max = 254) String email,
-            @NotBlank @Size(min = 8, max = 128, message = "must be 8-128 characters") String password,
-            @NotBlank @Size(min = 2, max = 80) String displayName,
-            PreferredLanguage preferredLanguage) {
+            @ValidPassword String password,
+            @NotBlank @Size(min = 2, max = 80) String displayName) {
         /** Phone keyboards and autofill add stray spaces; strip them before validation runs. */
         public RegisterRequest {
             email = email == null ? null : email.strip();
@@ -74,7 +73,7 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest req) {
-        var session = authService.register(req.email(), req.password(), req.displayName(), req.preferredLanguage());
+        var session = authService.register(req.email(), req.password(), req.displayName());
         return respond(HttpStatus.CREATED, session);
     }
 
@@ -91,7 +90,7 @@ public class AuthController {
 
     public record ResetPasswordRequest(
             @NotBlank @Size(max = 200) String token,
-            @NotBlank @Size(min = 8, max = 128, message = "must be 8-128 characters") String password) {
+            @ValidPassword String password) {
     }
 
     /** Always 204, even for an unknown email, so the form cannot reveal who has an account. */
@@ -140,7 +139,7 @@ public class AuthController {
         return refreshCookie(props, value, maxAgeSeconds);
     }
 
-    /** The one place the refresh cookie is built - also used after "Continue with Google". */
+    /** The one place the refresh cookie is built - also used after "Continue with Google" or GitHub. */
     static ResponseCookie refreshCookie(JwtProperties props, String value, long maxAgeSeconds) {
         return ResponseCookie.from(REFRESH_COOKIE, value)
                 .httpOnly(true)

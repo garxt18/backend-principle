@@ -1,14 +1,11 @@
 package com.backendprinciple.playground.lab;
 
 import com.backendprinciple.playground.common.error.ApiException;
+import com.backendprinciple.playground.common.security.SecureTokens;
 import com.backendprinciple.playground.lab.insight.ProjectSymbols;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -103,7 +100,8 @@ public class LabAiService {
         }
 
         String model = props.activeModel();
-        String key = sha256(provider + "\n" + model + "\n" + file.getPath() + "\n" + cleanFocus + "\n" + source);
+        // The prompt names the project's other files, so an answer is reused only within the same project.
+        String key = SecureTokens.sha256(project.getId() + "\n" + provider + "\n" + model + "\n" + file.getPath() + "\n" + cleanFocus + "\n" + source);
         Optional<String> cached = jdbc.sql("SELECT explanation FROM lab_ai_explanations WHERE cache_key = ?")
                 .param(key).query(String.class).optional();
         if (cached.isPresent()) {
@@ -133,7 +131,7 @@ public class LabAiService {
     }
 
     private String question(LabFile file, LabProject project, String source, String focus, boolean truncated) {
-        List<ProjectSymbols.Dependent> dependents = lab.symbols(file.getProjectId(), file).dependents();
+        List<ProjectSymbols.Dependent> dependents = lab.symbols(file).dependents();
         List<String> others = files.findSummaries(file.getProjectId()).stream()
                 .map(s -> s.path()).filter(p -> !p.equals(file.getPath())).limit(60).toList();
         StringBuilder q = new StringBuilder();
@@ -179,13 +177,5 @@ public class LabAiService {
     private void giveBack(UUID userId) {
         jdbc.sql("UPDATE lab_ai_usage SET requests = GREATEST(requests - 1, 0) WHERE user_id = ? AND usage_date = ?")
                 .params(userId, today()).update();
-    }
-
-    private static String sha256(String s) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

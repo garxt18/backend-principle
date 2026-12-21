@@ -3,8 +3,9 @@ package com.backendprinciple.playground.user;
 import com.backendprinciple.playground.auth.RefreshTokenService;
 import com.backendprinciple.playground.common.security.AuthUser;
 import com.backendprinciple.playground.common.security.CurrentUser;
+import com.backendprinciple.playground.common.validation.ValidPassword;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,13 +28,15 @@ public class UserController {
         this.refreshTokens = refreshTokens;
     }
 
-    public record UpdateProfileRequest(@Size(min = 2, max = 80) String displayName,
-                                       PreferredLanguage preferredLanguage) {
+    public record UpdateProfileRequest(@Size(min = 2, max = 80) String displayName) {
+        public UpdateProfileRequest {
+            displayName = displayName == null ? null : displayName.strip(); // before @Size counts the characters
+        }
     }
 
-    /** currentPassword may be empty only for Google-only accounts setting their first password. */
+    /** currentPassword may be empty only for Google- or GitHub-only accounts setting their first password. */
     public record ChangePasswordRequest(String currentPassword,
-                                        @NotBlank @Size(min = 8, max = 128) String newPassword) {
+                                        @ValidPassword String newPassword) {
     }
 
     @GetMapping
@@ -44,6 +47,18 @@ public class UserController {
     @PatchMapping
     public UserDto update(@CurrentUser AuthUser me, @Valid @RequestBody UpdateProfileRequest req) {
         return UserDto.from(userService.updateProfile(me.id(), req));
+    }
+
+    /** A drawn face or a picture the browser has already made small; null removes it. */
+    public record AvatarRequest(
+            @Size(max = 100_000, message = "This picture is too large")
+            @Pattern(regexp = "face:\\d{1,9}|data:image/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]++={0,2}", message = "Use a PNG, JPEG or WebP picture")
+            String avatar) {
+    }
+
+    @PutMapping("/avatar")
+    public UserDto changeAvatar(@CurrentUser AuthUser me, @Valid @RequestBody AvatarRequest req) {
+        return UserDto.from(userService.changeAvatar(me.id(), req.avatar()));
     }
 
     @PutMapping("/password")

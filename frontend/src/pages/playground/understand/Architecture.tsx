@@ -1,128 +1,77 @@
 import { clsx } from 'clsx';
-import { Boxes, ChevronDown, Cloud, Cpu, Database, Layers, MonitorSmartphone, Pause, Play, Search, Server, SkipBack, SkipForward, User } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { ChevronDown, Cpu, Database, ImageDown, Layers, MonitorSmartphone, Pause, Play, Search, Server, SkipBack, SkipForward } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Button, Chips } from '../../../components/ui';
+import { architectureSvg, savePng, saveSvg } from '../../../lib/exportImage';
+import { useToast } from '../../../lib/toast';
 import type { Insights, RequestFlow } from '../../../lib/types';
 import { ArchitectureMap } from './ArchitectureMap';
+import { Story } from './Story';
+import { FixIt, Technologies } from './Toolbox';
+
+type View = 'story' | 'request' | 'tools' | 'fix' | 'map';
+
+const VIEWS: { value: View; label: string }[] = [
+  { value: 'story', label: 'How it works' },
+  { value: 'request', label: 'Follow a request' },
+  { value: 'tools', label: 'Technologies' },
+  { value: 'fix', label: 'Fix an error' },
+  { value: 'map', label: 'All connections' },
+];
 
 /**
- * Architecture in two views a person can actually read:
- * 1. The big picture: user -> frontend -> backend -> database -> outside services, with what travels on each arrow.
- * 2. Follow a request: pick a feature and an endpoint and watch it go page -> handler -> service -> repository ->
- *    table and back, step by step, as a sequence diagram with plain-language notes.
- * The old every-file import map is still there, folded away, for when you want that level of detail.
+ * Architecture, from the idea to the details: the layers as a story, one request on its way through them, the
+ * technologies, what to do when something breaks, and last the map of every file.
  */
-export function Architecture({ data, fileIds }: { data: Insights; fileIds: Map<string, string> }) {
+export function Architecture({ name, data, fileIds }: { name: string; data: Insights; fileIds: Map<string, string> }) {
+  const [params, setParams] = useSearchParams();
+  const view = VIEWS.find((v) => v.value === params.get('view'))?.value ?? 'story';
+  const go = useCallback((next: { view?: View; stage?: string }) => setParams((old) => {
+    const p = new URLSearchParams(old);
+    if (next.view) p.set('view', next.view);
+    if (next.stage) p.set('stage', next.stage);
+    return p;
+  }, { replace: true, preventScrollReset: true }), [setParams]);
+  const openStage = useCallback((stage: string) => go({ view: 'story', stage }), [go]);
+
   return (
     <div className="stack-lg">
-      <BigPicture data={data} fileIds={fileIds} />
-      <FlowExplorer flows={data.flows} fileIds={fileIds} />
-      <details className="arch-advanced">
-        <summary><Boxes size={15} /> Every file and how they import each other (advanced) <ChevronDown size={15} className="acc-chevron" /></summary>
-        <div style={{ marginTop: 14 }}>
-          <ArchitectureMap arch={data.architecture} endpoints={data.endpoints} fileIds={fileIds} />
-        </div>
-      </details>
+      <div className="row-between">
+        <Chips label="What do you want to see?" value={view} onChange={(v) => go({ view: v })} options={VIEWS} />
+        <ExportMenu name={name} data={data} />
+      </div>
+      <div key={view} className="view-in">
+        {view === 'story' && <Story story={data.story} fileIds={fileIds} stage={params.get('stage')} onStage={openStage} />}
+        {view === 'request' && <FlowExplorer flows={data.flows} fileIds={fileIds} />}
+        {view === 'tools' && <Technologies story={data.story} onStage={openStage} />}
+        {view === 'fix' && <FixIt story={data.story} fileIds={fileIds} onStage={openStage} />}
+        {view === 'map' && <ArchitectureMap arch={data.architecture} endpoints={data.endpoints} fileIds={fileIds} />}
+      </div>
     </div>
   );
 }
 
-// ------------------------------------------------------------------------------------------------ big picture
-
-interface Box { key: string; icon: ReactNode; title: string; sub: string; items: { label: string; path?: string }[] }
-
-function BigPicture({ data, fileIds }: { data: Insights; fileIds: Map<string, string> }) {
-  const frontendFiles = data.files.filter((f) => f.section === 'FRONTEND');
-  const pages = frontendFiles.filter((f) => /page|pages\/|routes\/|views\/|\.html$/i.test(f.path));
-  const endpoints = data.endpoints.filter((e) => e.method !== 'ACTION');
-  const actions = data.endpoints.filter((e) => e.method === 'ACTION');
-  const handlers = [...new Set(data.endpoints.map((e) => e.file))];
-  const direct = data.apiCalls.filter((c) => c.method === 'TABLE' || c.method === 'RPC');
-  const http = data.apiCalls.filter((c) => c.method !== 'TABLE' && c.method !== 'RPC');
-  const outside = [
-    ...data.services.filter((s) => !['Hosting', 'Database', 'Container', 'Local development'].includes(s.kind)).map((s) => s.name),
-    ...[...new Set(data.ai.map((a) => a.provider))],
-  ];
-  const hosting = data.services.filter((s) => s.kind === 'Hosting').map((s) => s.name);
-  const hasBackend = handlers.length > 0;
-  const hasFrontend = frontendFiles.length > 0;
-
-  const backendTitle = data.stack === 'SPRING' ? 'Spring Boot API' : data.stack === 'NEXTJS' ? 'Next.js server' : data.stack === 'NODE' ? 'Node.js API'
-    : endpoints.some((e) => e.path.startsWith('/functions/v1/')) ? 'Edge functions' : 'Backend';
-  const boxes: Box[] = [
-    { key: 'user', icon: <User size={18} />, title: 'User', sub: 'A browser or phone', items: [{ label: 'opens the site, clicks, submits forms' }] },
-    ...(hasFrontend ? [{
-      key: 'frontend', icon: <MonitorSmartphone size={18} />, title: 'Frontend', sub: `${pages.length || frontendFiles.length} pages · ${frontendFiles.length} files`,
-      items: (pages.length ? pages : frontendFiles).slice(0, 4).map((f) => ({ label: f.path.split('/').pop()!, path: f.path })),
-    }] : []),
-    ...(hasBackend ? [{
-      key: 'backend', icon: <Server size={18} />, title: backendTitle,
-      sub: [endpoints.length && `${endpoints.length} endpoints`, actions.length && `${actions.length} server actions`].filter(Boolean).join(' · ') || `${handlers.length} handlers`,
-      items: handlers.slice(0, 4).map((p) => ({ label: p.split('/').pop()!, path: p })),
-    }] : []),
-    ...(data.database.engine || data.database.tables.length ? [{
-      key: 'db', icon: <Database size={18} />, title: data.database.engine ?? 'Database', sub: `${data.database.tables.length} tables${data.database.access ? ` · ${data.database.access}` : ''}`,
-      items: data.database.tables.slice(0, 4).map((t) => ({ label: t.name })),
-    }] : []),
-  ];
-
-  const arrow = (from: string, to: string): string => {
-    if (from === 'user') return 'opens pages';
-    if (from === 'frontend' && to === 'backend') return http.length ? `HTTP requests · JSON (${http.length} calls)` : actions.length ? 'server actions' : 'requests';
-    if (from === 'frontend' && to === 'db') return 'supabase-js, guarded by RLS';
-    if (from === 'backend' && to === 'db') return `SQL via ${data.database.access || 'queries'}`;
-    return 'requests';
+function ExportMenu({ name, data }: { name: string; data: Insights }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (!data.story.stages.length) return null;
+  const png = async () => {
+    setBusy(true);
+    try {
+      await savePng(name, architectureSvg(name, data));
+      toast('Picture saved');
+    } catch (e) {
+      toast((e as Error).message || 'The picture could not be created. Try the SVG instead.', 'error');
+    } finally {
+      setBusy(false);
+    }
   };
-  const steps: string[] = [];
-  if (hasFrontend) steps.push('The user opens a page in the browser.');
-  if (hasFrontend && hasBackend) steps.push(http.length ? 'The page sends an HTTP request (JSON) to an endpoint on the server.' : 'The page calls a server action, which runs on the server.');
-  if (hasBackend) steps.push('The handler checks the request and hands the work to the business logic.');
-  if (hasBackend && data.database.tables.length) steps.push(`The logic reads or writes the database through ${data.database.access || 'queries'}.`);
-  if (direct.length) steps.push('Some pages skip the server and query the database directly with supabase-js; row level security decides what each user may see.');
-  if (outside.length) steps.push(`The server also talks to ${outside.slice(0, 4).join(', ')}.`);
-  steps.push('The answer travels back the same way, and the page shows it.');
-
   return (
-    <section>
-      <div className="arch-head">
-        <div>
-          <span className="eyebrow">01 · The big picture</span>
-          <h2 className="arch-title">How this app works, in one line</h2>
-        </div>
-        {hosting.length > 0 && <span className="tiny subtle">Hosted on {hosting.join(', ')}</span>}
-      </div>
-      <div className="bp" style={{ ['--n' as string]: boxes.length }}>
-        {boxes.map((b, i) => (
-          <div key={b.key} className="bp-cell">
-            <div className={clsx('bp-box', `bp-${b.key}`)}>
-              <div className="bp-icon">{b.icon}</div>
-              <strong>{b.title}</strong>
-              <span className="tiny subtle">{b.sub}</span>
-              <ul>
-                {b.items.map((it) => (
-                  <li key={it.label} className="mono tiny">
-                    {it.path && fileIds.get(it.path) ? <Link to={`/playground/s/${fileIds.get(it.path)}`}>{it.label}</Link> : it.label}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            {i < boxes.length - 1 && (
-              <div className="bp-arrow" style={{ ['--d' as string]: `${i * 0.9}s` }}>
-                <span className="bp-arrow-label">{arrow(b.key, boxes[i + 1]!.key)}</span>
-                <span className="bp-line"><span className="bp-packet" /></span>
-              </div>
-            )}
-          </div>
-        ))}
-      </div>
-      {(outside.length > 0 || (direct.length > 0 && hasBackend)) && (
-        <div className="bp-extra">
-          {outside.length > 0 && <span className="bp-chip"><Cloud size={14} /> Outside services: {outside.join(', ')}</span>}
-          {direct.length > 0 && hasBackend && <span className="bp-chip"><Database size={14} /> {new Set(direct.map((d) => d.file)).size} pages also query the database directly</span>}
-        </div>
-      )}
-      <ol className="bp-steps">{steps.map((s, i) => <li key={i}><span className="step-num">{i + 1}</span>{s}</li>)}</ol>
-    </section>
+    <div className="row">
+      <Button size="sm" loading={busy} onClick={png}><ImageDown size={15} /> Save as picture</Button>
+      <Button size="sm" variant="ghost" title="Stays sharp at any size and opens in Figma or a browser" onClick={() => { saveSvg(name, architectureSvg(name, data)); toast('SVG saved'); }}>SVG</Button>
+    </div>
   );
 }
 
@@ -144,7 +93,7 @@ function FlowExplorer({ flows, fileIds }: { flows: RequestFlow[]; fileIds: Map<s
   const features = useMemo(() => {
     const term = q.trim().toLowerCase();
     const map = new Map<string, RequestFlow[]>();
-    flows.filter((f) => !term || `${f.feature} ${f.method} ${f.path}`.toLowerCase().includes(term))
+    flows.filter((f) => !term || `${f.title} ${f.feature} ${f.method} ${f.path}`.toLowerCase().includes(term))
       .forEach((f) => map.set(f.feature, [...(map.get(f.feature) ?? []), f]));
     return [...map.entries()];
   }, [flows, q]);
@@ -152,9 +101,8 @@ function FlowExplorer({ flows, fileIds }: { flows: RequestFlow[]; fileIds: Map<s
 
   if (!flows.length) {
     return (
-      <section>
-        <span className="eyebrow">02 · Follow a request</span>
-        <p className="small subtle">No endpoints, server actions or database calls were found, so there is no request to follow.</p>
+      <section className="card">
+        <p className="muted">No endpoints, server actions or database calls were found, so there is no request to follow.</p>
       </section>
     );
   }
@@ -163,13 +111,12 @@ function FlowExplorer({ flows, fileIds }: { flows: RequestFlow[]; fileIds: Map<s
     <section>
       <div className="arch-head">
         <div>
-          <span className="eyebrow">02 · Follow a request</span>
-          <h2 className="arch-title">Pick a feature and watch one request travel</h2>
+          <h2 className="arch-title">Pick something a person does and watch it travel</h2>
         </div>
       </div>
       <div className="flow-layout">
         <aside className="flow-list">
-          <label className="picker-search flow-search"><Search size={14} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find an endpoint…" /></label>
+          <label className="picker-search flow-search"><Search size={14} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a request…" aria-label="Find a request" /></label>
           <div className="flow-features">
             {features.map(([feature, list]) => {
               const isOpen = open.has(feature) || q.trim() !== '';
@@ -184,7 +131,7 @@ function FlowExplorer({ flows, fileIds }: { flows: RequestFlow[]; fileIds: Map<s
                   {isOpen && list.map((f) => (
                     <button key={f.id} className={clsx('flow-item', flow?.id === f.id && 'on')} onClick={() => setSelected(f.id)}>
                       <span className={`method m-${f.method.toLowerCase()}`}>{f.method === 'ACTION' ? 'ACT' : f.method}</span>
-                      <span className="mono">{f.path}</span>
+                      <span className="flow-name"><strong>{f.title}</strong><small className="mono">{f.path}</small></span>
                     </button>
                   ))}
                 </div>
@@ -223,15 +170,15 @@ function Sequence({ flow, fileIds }: { flow: RequestFlow; fileIds: Map<string, s
       <div className="seq-top">
         <div>
           <span className={`method m-${flow.method.toLowerCase()}`}>{flow.method === 'ACTION' ? 'ACTION' : flow.method}</span>{' '}
-          <strong className="mono">{flow.path}</strong>
+          <strong className="seq-title">{flow.title}</strong> <span className="mono small muted">{flow.path}</span>
           <p className="tiny subtle" style={{ marginTop: 4 }}>
-            Passes through {n} parts{reads.length ? ` and touches ${[...new Set(reads.map((r) => r.label.split(' ').pop()))].join(', ')}` : ''}. Read it top to bottom: orange arrows go in, green arrows bring the answer back.
+            Passes through {n} parts{reads.length ? ` and touches ${[...new Set(reads.map((r) => r.label.split(' ').pop()))].join(', ')}` : ''}. Read it from top to bottom: purple arrows go in, green arrows bring the answer back.
           </p>
         </div>
         <div className="row">
-          <button className="btn btn-sm btn-ghost" onClick={() => { setPlaying(false); setShown((s) => Math.max(0, (s >= total ? 0 : s) - 1)); }} title="Step back"><SkipBack size={14} /></button>
+          <button className="btn btn-sm btn-ghost" onClick={() => { setPlaying(false); setShown((s) => Math.max(0, (s >= total ? 0 : s) - 1)); }} title="Step back" aria-label="Step back"><SkipBack size={14} /></button>
           <button className="btn btn-sm btn-primary" onClick={() => (playing ? setPlaying(false) : play())}>{playing ? <><Pause size={14} /> Pause</> : <><Play size={14} /> Play the request</>}</button>
-          <button className="btn btn-sm btn-ghost" onClick={() => { setPlaying(false); setShown((s) => (s >= total ? 1 : s + 1)); }} title="Next step"><SkipForward size={14} /></button>
+          <button className="btn btn-sm btn-ghost" onClick={() => { setPlaying(false); setShown((s) => (s >= total ? 1 : s + 1)); }} title="Next step" aria-label="Next step"><SkipForward size={14} /></button>
         </div>
       </div>
 

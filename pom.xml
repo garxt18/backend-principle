@@ -15,7 +15,7 @@
     <artifactId>playground</artifactId>
     <version>1.0.0</version>
     <name>Backend Playground</name>
-    <description>Java &amp; Spring Boot roadmap tracker and a Backend Playground (line-by-line Rebuild Lab)</description>
+    <description>Import a project and see how it works, from the first request to the database</description>
 
     <properties>
         <java.version>21</java.version>

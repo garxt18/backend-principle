@@ -1,19 +1,20 @@
 // Types mirror the Spring Boot DTOs (records) one-to-one.
 
 export type Role = 'USER' | 'ADMIN';
-export type Language = 'HINDI' | 'ENGLISH' | 'BOTH';
 
 export interface User {
   id: string;
   email: string;
   displayName: string;
   role: Role;
-  preferredLanguage: Language;
   enabled: boolean;
   createdAt: string;
-  /** false = signs in with Google only, until a password is set in Settings */
+  /** false = signs in with Google or GitHub only, until a password is set in Settings */
   hasPassword: boolean;
   googleLinked: boolean;
+  githubLinked: boolean;
+  /** "face:42" (drawn by the site), a data:image/... picture, or null */
+  avatar: string | null;
 }
 
 export interface AuthResponse {
@@ -21,116 +22,6 @@ export interface AuthResponse {
   tokenType: string;
   expiresIn: number;
   user: User;
-}
-
-export type ResourceLang = 'HI' | 'EN';
-export type ResourceKind = 'PLAYLIST' | 'VIDEO' | 'CHANNEL' | 'COURSE' | 'DOCS';
-
-export interface Resource {
-  id: number;
-  levelId: number;
-  title: string;
-  url: string;
-  channel: string | null;
-  language: ResourceLang;
-  kind: ResourceKind;
-  primaryPick: boolean;
-  note: string | null;
-  orderIndex: number;
-}
-
-export interface Topic {
-  id: number;
-  slug: string;
-  title: string;
-  description: string | null;
-  practice: string | null;
-  estimatedHours: number;
-  orderIndex: number;
-  /** Playlist levels: the lecture of the playlist that teaches this topic. */
-  lectureNumber: number | null;
-  /** Direct link to that lecture when known; null = open the playlist. */
-  videoUrl: string | null;
-}
-
-export interface Playlist {
-  name: string;
-  channel: string;
-  url: string;
-}
-
-export interface Level {
-  id: number;
-  slug: string;
-  levelNumber: number;
-  title: string;
-  summary: string;
-  whyItMatters: string | null;
-  projectTitle: string | null;
-  projectDescription: string | null;
-  suggestedMonth: number | null;
-  /** Set for the Java and Spring Boot levels, which are taught lecture-by-lecture by one playlist. */
-  playlist: Playlist | null;
-  totalHours: number;
-  topics: Topic[];
-  resources: Resource[];
-}
-
-export type TopicStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'DONE';
-
-export interface TopicProgress {
-  topicId: number;
-  status: TopicStatus;
-  confidence: number | null;
-  notes: string | null;
-  startedAt: string | null;
-  completedAt: string | null;
-  updatedAt: string;
-}
-
-export interface LevelProgress {
-  levelId: number;
-  levelNumber: number;
-  title: string;
-  topicsDone: number;
-  topicsTotal: number;
-  hoursDone: number;
-  hoursTotal: number;
-  percent: number;
-}
-
-export interface ProgressSummary {
-  percent: number;
-  topicsDone: number;
-  topicsTotal: number;
-  hoursDone: number;
-  hoursTotal: number;
-  currentStreakDays: number;
-  topicsDoneLast7Days: number;
-  levels: LevelProgress[];
-  topics: TopicProgress[];
-}
-
-export interface MyLink {
-  id: number;
-  levelId: number;
-  topicId: number | null;
-  title: string;
-  url: string;
-  note: string | null;
-  createdAt: string;
-}
-
-export interface ResourceChoice {
-  levelId: number;
-  resourceId: number | null;
-  userResourceId: number | null;
-  chosenAt: string;
-}
-
-export interface MyResources {
-  choices: ResourceChoice[];
-  links: MyLink[];
 }
 
 export type FileLayer = string;
@@ -144,8 +35,13 @@ export interface LabProject {
   fileCount: number;
   totalLines: number;
   createdAt: string;
-  stack: 'SPRING' | 'NEXTJS' | 'NODE' | 'REACT' | 'WEB';
+  stack: 'SPRING' | 'JAVA' | 'NEXTJS' | 'NODE' | 'REACT' | 'WEB' | 'OTHER';
   stackLabel: string;
+  /** You imported it, so you may delete and share it. */
+  owned: boolean;
+  /** Name of the friend who shared it with you. */
+  sharedBy: string | null;
+  sourceUrl: string | null;
 }
 
 export interface LabFileEntry {
@@ -257,10 +153,13 @@ export interface Insights {
     edges: { from: string; to: string; kind: 'import' | 'http' | 'sql' | 'fk' | 'external' }[];
   };
   flows: RequestFlow[];
+  story: Story;
 }
 
 export interface RequestFlow {
   id: string;
+  /** What a person would call it, e.g. "Add a new task". */
+  title: string;
   feature: string;
   method: string;
   path: string;
@@ -288,4 +187,126 @@ export interface AiExplanation {
   model: string;
   cached: boolean;
   remainingToday: number;
+}
+
+// ---------------------------------------------------------------- the project as a story
+export interface StoryStage {
+  id: string;
+  nickname: string;
+  technology: string;
+  thinking: string;
+  techJob: string;
+  receives: string;
+  handsOver: string;
+  without: string;
+  fileCount: number;
+  parts: { name: string; path: string | null; about: string }[];
+}
+
+export interface Story {
+  oneLine: string;
+  stages: StoryStage[];
+  helpers: StoryStage[];
+  technologies: { name: string; category: string; what: string; job: string; without: string; evidence: string; stage: string | null }[];
+  fixes: { symptom: string; meaning: string; look: string[]; steps: string[] }[];
+}
+
+// ---------------------------------------------------------------- search, compare, share
+export interface SearchResult {
+  files: number;
+  matches: number;
+  cut: boolean;
+  results: { id: string; path: string; layerLabel: string; total: number; matches: { line: number; text: string }[] }[];
+}
+
+export interface Comparison {
+  beforeName: string;
+  afterName: string;
+  same: number;
+  linesAdded: number;
+  linesRemoved: number;
+  changes: { path: string; change: 'ADDED' | 'REMOVED' | 'CHANGED'; layerLabel: string; added: number; removed: number }[];
+}
+
+export interface FileDiff {
+  path: string;
+  lines: { type: 'SAME' | 'ADDED' | 'REMOVED'; before: number | null; after: number | null; text: string }[];
+}
+
+export interface ShareState {
+  token: string | null;
+  readers: string[];
+}
+
+// ---------------------------------------------------------------- planner and activity
+export interface Subtask {
+  title: string;
+  done: boolean;
+}
+
+export interface PlannerTask {
+  id: number;
+  title: string;
+  notes: string | null;
+  link: string | null;
+  /** yyyy-mm-dd */
+  dueDate: string;
+  /** hh:mm:ss */
+  dueTime: string | null;
+  doneAt: string | null;
+  subtasks: Subtask[];
+}
+
+export type PlannerTaskInput = Omit<PlannerTask, 'id' | 'doneAt'>;
+
+export interface ActivityEvent {
+  kind: 'VISIT' | 'TOPIC' | 'IMPORT' | 'TASK';
+  section: string;
+  detail: string | null;
+  at: string;
+}
+
+export interface ActivityDashboard {
+  activePerDay: { day: string; people: number }[];
+  sections: { section: string; visits: number; people: number }[];
+  people: {
+    id: string; displayName: string; email: string; joined: string; lastSeen: string | null; visitsLast7Days: number;
+    projects: number; tasksDone: number; lastSection: string | null;
+  }[];
+}
+
+/** The public part of a LeetCode profile. */
+/** The owner of the site, as they describe themselves. Empty parts are not shown. */
+export interface ContactProfile {
+  name: string | null;
+  headline: string | null;
+  about: string | null;
+  email: string | null;
+  github: string | null;
+  linkedin: string | null;
+  website: string | null;
+}
+
+export interface ContactMessage {
+  id: number;
+  name: string;
+  email: string;
+  message: string;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface LeetCodeProfile {
+  username: string;
+  solved: number;
+  easy: number;
+  medium: number;
+  hard: number;
+  /** These three are null when the owner hides the calendar. */
+  streak: number | null;
+  activeDays: number | null;
+  /** submissions per day, yyyy-mm-dd (UTC) */
+  days: Record<string, number> | null;
+  recent: { title: string; slug: string; at: string }[];
+  readAt: string;
 }

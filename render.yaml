@@ -31,6 +31,10 @@ services:
         sync: false                  # (Render sets RENDER_EXTERNAL_URL, used for Google's redirect URL)
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      - key: GITHUB_CLIENT_ID        # optional "Continue with GitHub" - see docs/DEPLOYMENT.md
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
       - key: SPRING_MAIL_HOST        # optional SMTP for "forgot password" emails - see docs/DEPLOYMENT.md
         sync: false
       - key: SPRING_MAIL_PORT

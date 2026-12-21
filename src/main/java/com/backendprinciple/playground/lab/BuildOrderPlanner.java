@@ -5,9 +5,13 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -39,7 +43,7 @@ public final class BuildOrderPlanner {
         return result;
     }
 
-    private static final java.util.Set<String> MANIFESTS = java.util.Set.of("pom.xml", "build.gradle", "build.gradle.kts", "package.json");
+    private static final Set<String> MANIFESTS = Set.of("pom.xml", "build.gradle", "build.gradle.kts", "package.json");
 
     private static List<Candidate> topologicalWithinLayer(List<Candidate> group) {
         if (group.size() < 2) {
@@ -64,10 +68,13 @@ public final class BuildOrderPlanner {
             }
         }
         for (Candidate c : group) {
-            java.util.Set<Candidate> deps = new java.util.LinkedHashSet<>();
-            for (var entry : byClassName.entrySet()) {
-                if (mentions(c.content(), entry.getKey())) {
-                    deps.add(entry.getValue());
+            Set<Candidate> deps = new LinkedHashSet<>();
+            if (className(c.path()) != null) {
+                for (String name : JavaText.identifiers(c.content())) {
+                    Candidate dep = byClassName.get(name);
+                    if (dep != null) {
+                        deps.add(dep);
+                    }
                 }
             }
             for (String imported : importedModules(c)) {
@@ -97,28 +104,23 @@ public final class BuildOrderPlanner {
                 ready.add(c);
             }
         });
-        List<Candidate> ordered = new ArrayList<>(group.size());
-        Deque<Candidate> remaining = new ArrayDeque<>(group.stream().sorted(byPath).toList());
+        Set<Candidate> ordered = new LinkedHashSet<>();
+        Iterator<Candidate> alphabetical = group.stream().sorted(byPath).iterator();
         while (ordered.size() < group.size()) {
-            if (ready.isEmpty()) {
-                // Cycle: release the alphabetically-first file that is still waiting.
-                Candidate next = remaining.stream().filter(c -> !ordered.contains(c)).findFirst().orElseThrow();
-                inDegree.put(next, 0);
-                ready.add(next);
-            }
             Candidate c = ready.poll();
-            if (ordered.contains(c)) {
+            if (c == null) {
+                c = alphabetical.next(); // only a cycle is left: release its alphabetically first file
+            }
+            if (!ordered.add(c)) {
                 continue;
             }
-            ordered.add(c);
             for (Candidate d : dependents.getOrDefault(c, List.of())) {
-                int left = inDegree.merge(d, -1, Integer::sum);
-                if (left == 0 && !ordered.contains(d)) {
+                if (inDegree.merge(d, -1, Integer::sum) == 0 && !ordered.contains(d)) {
                     ready.add(d);
                 }
             }
         }
-        return ordered;
+        return new ArrayList<>(ordered);
     }
 
     private static final Pattern IMPORT = Pattern.compile(
@@ -143,7 +145,7 @@ public final class BuildOrderPlanner {
         if (!SCRIPT.matcher(c.path()).matches()) {
             return result;
         }
-        java.util.regex.Matcher m = IMPORT.matcher(c.content());
+        Matcher m = IMPORT.matcher(c.content());
         String dir = c.path().contains("/") ? c.path().substring(0, c.path().lastIndexOf('/')) : "";
         if (dir.startsWith("src/")) {
             dir = dir.substring(4);
@@ -183,10 +185,6 @@ public final class BuildOrderPlanner {
             }
         }
         return String.join("/", parts);
-    }
-
-    private static boolean mentions(String content, String className) {
-        return Pattern.compile("\\b" + Pattern.quote(className) + "\\b").matcher(content).find();
     }
 
     private static String className(String path) {

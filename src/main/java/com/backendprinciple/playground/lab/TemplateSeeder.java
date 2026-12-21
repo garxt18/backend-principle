@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>backend-playground - this very application (copied in by the Maven build), so you can
  *       rebuild the platform you are using.</li>
  * </ul>
- * A template is only inserted once; bump its slug (e.g. -v2) to publish a new version. Templates whose slug is no
+ * The files of a template are only inserted once; bump its slug (e.g. -v2) to publish a new version. Templates whose slug is no
  * longer listed here (older versions) are removed on startup, together with progress on them.
  */
 @Component
@@ -36,15 +36,15 @@ public class TemplateSeeder implements ApplicationRunner {
     }
 
     static final List<Template> TEMPLATES = List.of(
-            new Template("task-manager-api-v1", "task-manager-api", "Task Manager API (Roadmap Project 1)",
+            new Template("task-manager-api-v1", "task-manager-api", "Task Manager API",
                     "A small, clean Spring Boot + PostgreSQL CRUD API: entity, repository, DTOs, validation, "
                             + "error handling, service, controller, tests and Dockerfile. Rebuild this first."),
-            new Template("nextjs-task-board-v1", "nextjs-task-board", "Next.js Task Board (App Router + Prisma)",
+            new Template("nextjs-task-board-v1", "nextjs-task-board", "Next.js Task Board",
                     "A small full-stack Next.js 16 app: Prisma 7 + PostgreSQL, zod validation, a data-access layer, "
                             + "server actions, REST route handlers behind proxy.ts, and server + client components."),
-            new Template("backend-playground-v2", "backend-playground", "Backend Playground (this app)",
+            new Template("backend-playground-v2", "backend-playground", "Backend Playground",
                     "The full source of this platform: JWT auth with refresh-token rotation, rate limiting, "
-                            + "caching and the Rebuild Lab. The advanced rebuild."));
+                            + "caching and the project reader. The advanced one."));
 
     private final LabService lab;
     private final LabProjectRepository projects;
@@ -66,7 +66,9 @@ public class TemplateSeeder implements ApplicationRunner {
         }
         PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
         for (Template t : TEMPLATES) {
-            if (projects.findTemplate(t.slug()).isPresent()) {
+            var published = projects.findTemplate(t.slug());
+            if (published.isPresent()) {
+                published.get().describe(t.name(), t.description());
                 continue;
             }
             String base = "lab-templates/" + t.folder() + "/";

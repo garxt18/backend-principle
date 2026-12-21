@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.backendprinciple.playground.common.error.ApiException;
+import com.backendprinciple.playground.common.security.SecureTokens;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,10 +31,10 @@ class RefreshTokenServiceTest {
     }
 
     private RefreshToken rotatedToken(Instant rotatedAt) {
-        RefreshToken t = new RefreshToken(UUID.randomUUID(), RefreshTokenService.hash("old"), UUID.randomUUID(),
+        RefreshToken t = new RefreshToken(UUID.randomUUID(), SecureTokens.sha256("old"), UUID.randomUUID(),
                 T0.minusSeconds(3600), T0.plus(Duration.ofDays(13)));
         t.revoke(rotatedAt);
-        when(repo.findByTokenHash(RefreshTokenService.hash("old"))).thenReturn(Optional.of(t));
+        when(repo.findByTokenHash(SecureTokens.sha256("old"))).thenReturn(Optional.of(t));
         return t;
     }
 

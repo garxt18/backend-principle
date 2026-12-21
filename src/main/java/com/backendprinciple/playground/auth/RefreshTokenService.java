@@ -1,30 +1,21 @@
 package com.backendprinciple.playground.auth;
 
 import com.backendprinciple.playground.common.error.ApiException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
+import com.backendprinciple.playground.common.security.SecureTokens;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@EnableScheduling
 public class RefreshTokenService {
 
     private static final Logger log = LoggerFactory.getLogger(RefreshTokenService.class);
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final RefreshTokenRepository repository;
     private final JwtProperties props;
@@ -52,7 +43,7 @@ public class RefreshTokenService {
      */
     @Transactional(noRollbackFor = ApiException.class)
     public Issued rotate(String rawToken) {
-        RefreshToken current = repository.findByTokenHash(hash(rawToken))
+        RefreshToken current = repository.findByTokenHash(SecureTokens.sha256(rawToken))
                 .orElseThrow(() -> ApiException.unauthorized("Session expired - please log in again"));
         Instant now = clock.instant();
         if (current.isRevoked() && isConcurrentRefresh(current, now)) {
@@ -83,11 +74,11 @@ public class RefreshTokenService {
 
     @Transactional
     public void revoke(String rawToken) {
-        repository.findByTokenHash(hash(rawToken))
+        repository.findByTokenHash(SecureTokens.sha256(rawToken))
                 .ifPresent(t -> repository.revokeFamily(t.getFamilyId(), clock.instant()));
     }
 
-    @Transactional(propagation = Propagation.REQUIRED)
+    @Transactional
     public void revokeAllForUser(UUID userId) {
         repository.revokeAllForUser(userId, clock.instant());
     }
@@ -103,20 +94,9 @@ public class RefreshTokenService {
     }
 
     private Issued issue(UUID userId, UUID familyId) {
-        byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
-        String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String raw = SecureTokens.random();
         Instant now = clock.instant();
-        repository.save(new RefreshToken(userId, hash(raw), familyId, now, now.plus(props.refreshTokenTtl())));
+        repository.save(new RefreshToken(userId, SecureTokens.sha256(raw), familyId, now, now.plus(props.refreshTokenTtl())));
         return new Issued(raw, userId);
-    }
-
-    static String hash(String raw) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(raw.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

@@ -4,7 +4,9 @@ import { ArrowLeft, ArrowRight, BookOpenText, CheckCircle2, ChevronDown, Chevron
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import { keys } from '../../lib/queries';
+import { rememberPlace } from '../../lib/ui';
 import type { LabFile, LabFileEntry, LabProjectDetail } from '../../lib/types';
 
 type Mode = 'type' | 'study';
@@ -15,7 +17,7 @@ export function trackListHref(projectId: string, track: string, layer?: string) 
 }
 
 /**
- * The path bar above a file: Playground › project › Backend › Controllers › File.java, with previous / next file
+ * The path bar above a file: Projects › project › Backend › Controllers › File.java, with previous / next file
  * buttons and a picker to jump to any file in the same track. Works for both the typing and the study view.
  */
 export function FileNav({ file, mode }: { file: LabFile; mode: Mode }) {
@@ -42,13 +44,19 @@ export function FileNav({ file, mode }: { file: LabFile; mode: Mode }) {
   }, [base, prevId, nextId, navigate]);
 
   const name = file.path.split('/').pop() ?? file.path;
+  const project = detail.data?.project.name;
+  const { user } = useAuth();
+  // The home page offers to continue here.
+  useEffect(() => {
+    if (user && project) rememberPlace(user.id, { href: base + file.id, title: name, project });
+  }, [user, project, base, file.id, name]);
   const folder = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : '';
   const trackLabel = file.track === 'FRONTEND' ? 'Frontend' : 'Backend';
 
   return (
     <div className="file-nav">
       <nav className="crumbs" aria-label="Where you are">
-        <Link to="/playground" className="crumb">Playground</Link>
+        <Link to="/#projects" className="crumb">Projects</Link>
         <ChevronRight size={14} className="crumb-sep" />
         <Link to={trackListHref(file.projectId, file.track)} className="crumb crumb-strong">{detail.data?.project.name ?? 'Project'}</Link>
         <ChevronRight size={14} className="crumb-sep" />
@@ -111,7 +119,7 @@ function FilePicker({ current, files, base, label, title }: { current: LabFile; 
         <div className="picker-pop" role="dialog" aria-label="Jump to a file">
           <label className="picker-search">
             <Search size={14} />
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a file…"
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a file…" aria-label="Find a file"
               onKeyDown={(e) => {
                 const first = groups[0]?.[1][0];
                 if (e.key === 'Enter' && first) { setOpen(false); navigate(base + first.id); }

@@ -1,5 +1,6 @@
 package com.backendprinciple.playground.lab.insight;
 
+import com.backendprinciple.playground.lab.FileClassifier;
 import com.backendprinciple.playground.lab.FileLayer;
 import com.backendprinciple.playground.lab.insight.ProjectInsights.ApiCall;
 import com.backendprinciple.playground.lab.insight.ProjectInsights.Database;
@@ -36,7 +37,8 @@ public final class ProjectFlows {
     public record Step(int from, int to, String label, boolean reply, String note) {
     }
 
-    public record Flow(String id, String feature, String method, String path, List<Participant> participants, List<Step> steps) {
+    /** title: what a person would call it, e.g. "Add a new task". */
+    public record Flow(String id, String title, String feature, String method, String path, List<Participant> participants, List<Step> steps) {
     }
 
     private static final int MAX_FLOWS = 120;
@@ -101,7 +103,7 @@ public final class ProjectFlows {
             List<Participant> sorted = order.stream().map(participants::get).toList();
             List<Step> remapped = steps.stream()
                     .map(st -> new Step(newIndex[st.from()], newIndex[st.to()], st.label(), st.reply(), st.note())).toList();
-            return new Flow(id, feature, method, path, sorted, remapped);
+            return new Flow(id, ProjectStory.title(method, path), feature, method, path, sorted, remapped);
         }
     }
 
@@ -339,6 +341,7 @@ public final class ProjectFlows {
     private static final Pattern MEMBER_CALL = Pattern.compile("\\b(\\w+)\\.(\\w+)\\s*\\(");
     private static final Pattern FREE_CALL = Pattern.compile("(?<![.\\w])(\\w+)\\s*\\(");
     private static final Pattern TS_IMPORT_NAMES = Pattern.compile("import\\s+(?:type\\s+)?(?:(\\w+)\\s*,?\\s*)?(?:\\{([^}]*)}|\\*\\s+as\\s+(\\w+))?\\s*from\\s*['\"]([^'\"]+)['\"]");
+    private static final Pattern ENTITY = FileClassifier.used("Entity");
     private static final Pattern REPO_ENTITY = Pattern.compile("interface\\s+\\w+\\s+extends\\s+\\w*Repository\\s*<\\s*(\\w+)");
     private static final Pattern SQL = Pattern.compile("(?i)\\b(select\\b[\\s\\S]{0,600}?\\bfrom|insert\\s+into|update|delete\\s+from|join)\\s+\"?(\\w+)\"?");
     private static final Pattern PRISMA = Pattern.compile("\\b(?:prisma|db|client|tx)\\.(\\w+)\\.(findMany|findUnique|findFirst|findUniqueOrThrow|findFirstOrThrow|count|aggregate|groupBy|create|createMany|upsert|update|updateMany|delete|deleteMany)\\s*\\(");
@@ -374,7 +377,7 @@ public final class ProjectFlows {
             // @Entity class -> table: @Table(name = "...") or the class name in snake_case (plural if that is the table).
             Pattern tableName = Pattern.compile("@Table\\s*\\(\\s*(?:name\\s*=\\s*)?\"(\\w+)\"");
             for (Source s : sources) {
-                if ((s.path().endsWith(".java") || s.path().endsWith(".kt")) && s.content().contains("@Entity")) {
+                if ((s.path().endsWith(".java") || s.path().endsWith(".kt")) && ENTITY.matcher(s.content()).find()) {
                     String cls = className(s.path());
                     Matcher tn = tableName.matcher(s.content());
                     String table = tn.find() ? tn.group(1) : snake(cls);

@@ -8,10 +8,16 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface LabProjectRepository extends JpaRepository<LabProject, UUID> {
 
-    @Query("select p from LabProject p where p.ownerId is null or p.ownerId = :userId order by p.ownerId nulls first, p.createdAt desc")
+    /** Templates, the user's own projects and those shared with them. */
+    @Query("""
+            select p from LabProject p where p.ownerId is null or p.ownerId = :userId
+              or p.id in (select s.projectId from LabProjectShare s where s.userId = :userId)
+            order by p.ownerId nulls first, p.createdAt desc""")
     List<LabProject> findVisibleTo(UUID userId);
 
     long countByOwnerId(UUID ownerId);
+
+    Optional<LabProject> findByShareToken(String shareToken);
 
     @Query("select p from LabProject p where p.ownerId is null")
     List<LabProject> findAllTemplates();

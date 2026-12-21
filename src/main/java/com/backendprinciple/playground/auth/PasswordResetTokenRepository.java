@@ -16,6 +16,10 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
     @Query("update PasswordResetToken t set t.usedAt = :now where t.userId = :userId and t.usedAt is null")
     int spendAllForUser(UUID userId, Instant now);
 
+    @Modifying
+    @Query("delete from PasswordResetToken t where t.expiresAt < :cutoff")
+    int deleteExpiredBefore(Instant cutoff);
+
     @Query("select count(t) from PasswordResetToken t where t.userId = :userId and t.createdAt >= :since")
     long countCreatedSince(UUID userId, Instant since);
 }

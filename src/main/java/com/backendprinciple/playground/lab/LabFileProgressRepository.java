@@ -13,7 +13,4 @@ public interface LabFileProgressRepository extends JpaRepository<LabFileProgress
     @Query("select p from LabFileProgress p where p.userId = :userId and p.fileId in "
             + "(select f.id from LabFile f where f.projectId = :projectId)")
     List<LabFileProgress> findForProject(UUID userId, UUID projectId);
-
-    @Query("select coalesce(sum(p.linesCompleted), 0) from LabFileProgress p where p.userId = :userId")
-    long totalLinesTyped(UUID userId);
 }

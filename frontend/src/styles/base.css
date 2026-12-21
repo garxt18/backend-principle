@@ -14,27 +14,39 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.55;
+  font-size: 15px;
+  line-height: 1.6;
+  letter-spacing: -0.008em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
 }
 
-/* Smooth colour change when the theme is toggled (class added only during the switch). */
-html.theme-transition,
-html.theme-transition * {
-  transition: background-color var(--dur) ease, border-color var(--dur) ease, color var(--dur) ease,
-    fill var(--dur) ease !important;
+/* The theme opens as a circle from the button that was pressed (see lib/theme.tsx). */
+.theme-switch::view-transition-old(root) { animation: none; }
+.theme-switch::view-transition-new(root) { animation: theme-circle 620ms var(--ease-in-out) both; }
+@keyframes theme-circle {
+  from { clip-path: circle(0 at var(--tx, 50%) var(--ty, 100%)); }
+  to { clip-path: circle(150vmax at var(--tx, 50%) var(--ty, 100%)); }
+}
+
+/* Blocks marked .reveal rise into place when they scroll into view, where the browser supports it. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal { animation: reveal linear both; animation-timeline: view(); animation-range: entry 0% entry 60%; }
+  }
 }
 
 h1, h2, h3, h4 {
   margin: 0;
   line-height: 1.2;
   letter-spacing: -0.015em;
-  font-weight: 650;
+  font-weight: 600;
 }
-h1 { font-size: 1.6rem; }
+/* Headings are written like the page names itself: a tall, slanted serif. Small ones stay in the text face. */
+h1, .serif { font-family: var(--font-serif); font-style: italic; font-weight: 400; letter-spacing: -0.02em; word-spacing: 0.07em; line-height: 1.1; }
+h1 { font-size: 2.25rem; }
+h1.mono { font-family: var(--font-mono); font-style: normal; font-weight: 550; word-spacing: 0; }
 h2 { font-size: 1.15rem; }
 h3 { font-size: 0.98rem; }
 p { margin: 0; }
@@ -50,6 +62,11 @@ img, svg { display: block; }
   outline-offset: 2px;
   border-radius: 4px;
 }
+
+main:focus { outline: none; } /* focused by script after a page change, not something you tab to */
+.skip-link { position: fixed; left: 12px; top: -60px; z-index: 200; padding: 10px 14px; border-radius: 8px; background: var(--accent); color: var(--accent-contrast); font-weight: 600; }
+.skip-link:focus { top: 10px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 999px; border: 2px solid var(--bg); }
@@ -87,6 +104,18 @@ img, svg { display: block; }
 }
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(26px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes reveal {
+  from { opacity: 0; filter: blur(8px); transform: translateY(28px); }
+  to { opacity: 1; filter: none; transform: none; }
 }
 @keyframes pulse-ring {
   0% { box-shadow: 0 0 0 0 var(--accent-ring); }

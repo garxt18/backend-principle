@@ -2,6 +2,7 @@ package com.backendprinciple.playground.lab;
 
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Decides a file's language and {@link FileLayer} from its path and content (cheap heuristics, no parsing). */
@@ -17,17 +18,27 @@ public final class FileClassifier {
             Map.entry("txt", "text"), Map.entry("conf", "text"), Map.entry("toml", "text"),
             Map.entry("prisma", "prisma"), Map.entry("mjs", "javascript"), Map.entry("cjs", "javascript"));
 
-    private static final Pattern ENTITY = Pattern.compile("@(Entity|Embeddable|MappedSuperclass|Document)\\b");
-    private static final Pattern REPOSITORY = Pattern.compile("@Repository\\b|extends\\s+(Jpa|Crud|PagingAndSorting|Mongo|ListCrud)Repository");
-    private static final Pattern CONTROLLER = Pattern.compile("@(RestController|Controller)\\b");
-    private static final Pattern ADVICE = Pattern.compile("@(RestControllerAdvice|ControllerAdvice)\\b|class\\s+\\w+\\s+extends\\s+\\w*(Runtime)?Exception\\b");
-    private static final Pattern SERVICE = Pattern.compile("@Service\\b");
+    /** An annotation counts where it stands above the code, not where a comment or a text mentions it. */
+    private static final String USED = "(?m)^\\s*(?:@\\w+(?:\\([^)\\n]*\\))?[ \\t]+)*";
+    private static final Pattern ENTITY = Pattern.compile(USED + "@(Entity|Embeddable|MappedSuperclass|Document)\\b");
+    private static final Pattern REPOSITORY = Pattern.compile(USED + "@Repository\\b|(?:extends\\s+|interface\\s+\\w+\\s*:\\s*)(Jpa|Crud|PagingAndSorting|Mongo|ListCrud)Repository");
+    private static final Pattern CONTROLLER = Pattern.compile(USED + "@(RestController|Controller)\\b");
+    private static final Pattern ADVICE = Pattern.compile(USED + "@(RestControllerAdvice|ControllerAdvice)\\b|class\\s+\\w+\\s+extends\\s+\\w*(Runtime)?Exception\\b");
+    private static final Pattern SERVICE = Pattern.compile(USED + "@Service\\b");
     private static final Pattern SECURITY = Pattern.compile("@EnableWebSecurity\\b|SecurityFilterChain|OncePerRequestFilter|UserDetailsService|Jwt");
-    private static final Pattern CONFIGURATION = Pattern.compile("@(Configuration|ConfigurationProperties)\\b");
+    private static final Pattern CONFIGURATION = Pattern.compile(USED + "@(Configuration|ConfigurationProperties)\\b");
     private static final Pattern MAIN = Pattern.compile("@SpringBootApplication\\b|public\\s+static\\s+void\\s+main\\s*\\(");
     private static final Pattern RECORD_OR_ENUM = Pattern.compile("\\b(public\\s+)?(enum|record)\\s+\\w+");
 
+    /** The first type of the file, so that a small record inside a helper class does not count. */
+    private static final Pattern FIRST_TYPE = Pattern.compile("(?m)^\\s*(?:(?:public|final|sealed|abstract|open|internal|private)\\s+)*(data\\s+class|record|class|interface|enum|object)\\s+\\w+");
+
     private FileClassifier() {
+    }
+
+    /** Finds an annotation such as Entity where it is really used, not where a comment or a text mentions it. */
+    public static Pattern used(String annotation) {
+        return Pattern.compile(USED + "@" + annotation + "\\b");
     }
 
     public static boolean isSupported(String path) {
@@ -54,7 +65,7 @@ public final class FileClassifier {
 
     public static FileLayer layer(String path, String content, ProjectStack stack) {
         return switch (stack) {
-            case SPRING -> layer(path, content);
+            case SPRING, JAVA, OTHER -> layer(path, content);
             case NODE -> nodeLayer(path, content);
             default -> nextLayer(path, content); // Next.js, React and plain web share the JS layer rules
         };
@@ -112,6 +123,9 @@ public final class FileClassifier {
     private static final Pattern DATA_ACCESS = Pattern.compile("new PrismaClient|\\bprisma\\.\\w+\\.(find|create|update|delete|upsert|count|aggregate)|drizzle\\(|\\bdb\\.(select|insert|update|delete)\\(");
     private static final Pattern ZOD = Pattern.compile("\\bz\\.(object|string|enum|array|number)\\(");
 
+    /** Where an app starts inside its repository: "src/", "web/", "apps/shop/src/" ... The rules below look at what follows. */
+    private static final Pattern APP_ROOT = Pattern.compile("^(?:(?:apps|packages)/[^/]+/|(?:web|client|frontend|ui|www|site)/)?(?:src/)?");
+
     /**
      * Next.js (App Router, Prisma/Drizzle) layers, in build order: setup -> env -> schema -> types ->
      * data access -> server logic -> proxy/auth -> API routes | styles -> components -> pages.
@@ -146,7 +160,7 @@ public final class FileClassifier {
         if (name.endsWith(".md")) {
             return FileLayer.DOCS;
         }
-        String route = p.startsWith("src/") ? p.substring(4) : p;
+        String route = APP_ROOT.matcher(p).replaceFirst("");
         if (route.matches("app/api/.*route\\.(ts|js)") || route.startsWith("pages/api/")) {
             return FileLayer.CONTROLLER;
         }
@@ -214,7 +228,8 @@ public final class FileClassifier {
         }
 
         // Java/Kotlin source: annotations are the most reliable signal, package names second.
-        if (MAIN.matcher(content).find() && content.contains("SpringApplication")) {
+        // (Kotlin starts with runApplication, so the annotation alone is enough.)
+        if (MAIN.matcher(content).find() && (content.contains("SpringApplication") || content.contains("@SpringBootApplication"))) {
             return FileLayer.MAIN;
         }
         if (CONTROLLER.matcher(content).find()) {
@@ -257,10 +272,24 @@ public final class FileClassifier {
         if (p.contains("/controller/") || p.contains("/web/")) {
             return FileLayer.CONTROLLER;
         }
+        Matcher type = FIRST_TYPE.matcher(content);
+        if (type.find() && (type.group(1).equals("record") || type.group(1).startsWith("data"))) {
+            return FileLayer.DTO; // it only carries values
+        }
         return FileLayer.SERVICE; // plain helper classes usually sit with business logic
     }
 
-    static String fileName(String path) {
+    /** .env, .env.local, prod.env ... */
+    public static boolean isEnvFile(String name) {
+        return name.equals(".env") || name.startsWith(".env.") || name.endsWith(".env");
+    }
+
+    /** .env.example and friends: committed on purpose, with placeholder values. */
+    public static boolean isExampleEnv(String name) {
+        return name.matches("(?i).*\\.(example|sample|template|dist|defaults)$") || name.contains("example");
+    }
+
+    public static String fileName(String path) {
         int slash = path.lastIndexOf('/');
         return slash >= 0 ? path.substring(slash + 1) : path;
     }

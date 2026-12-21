@@ -114,29 +114,6 @@ class ApiFlowIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void roadmapProgressAndStreak() throws Exception {
-        Session s = register("meera");
-        JsonNode roadmap = body(mvc.perform(get("/api/roadmap")).andExpect(status().isOk()).andReturn());
-        assertThat(roadmap.size()).isGreaterThanOrEqualTo(16);
-        long firstTopic = roadmap.get(0).get("topics").get(0).get("id").asLong();
-
-        mvc.perform(put("/api/progress/topics/" + firstTopic).header("Authorization", s.bearer())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DONE\",\"confidence\":4}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.completedAt").exists());
-        mvc.perform(put("/api/progress/topics/99999999").header("Authorization", s.bearer())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DONE\"}"))
-                .andExpect(status().isNotFound());
-
-        // Finishing a topic today starts the streak and counts towards this week.
-        mvc.perform(get("/api/progress").header("Authorization", s.bearer()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.topicsDone").value(1))
-                .andExpect(jsonPath("$.topicsDoneLast7Days").value(1))
-                .andExpect(jsonPath("$.currentStreakDays").value(1));
-    }
-
-    @Test
     void labUploadIsPrivateToItsOwner() throws Exception {
         Session owner = register("kiran");
         Session other = register("dev");
@@ -170,87 +147,6 @@ class ApiFlowIntegrationTest extends AbstractIntegrationTest {
         assertThat(list.valueStream().anyMatch(p -> p.get("template").asBoolean())).isTrue();
 
         mvc.perform(delete("/api/lab/projects/" + projectId).header("Authorization", owner.bearer())).andExpect(status().isNoContent());
-    }
-
-    @Test
-    void javaAndSpringLevelsAreLectureByLecturePlaylists() throws Exception {
-        JsonNode roadmap = body(mvc.perform(get("/api/roadmap")).andExpect(status().isOk()).andReturn());
-        JsonNode basics = roadmap.get(0);
-        assertThat(basics.get("title").asText()).isEqualTo("Java Basics");
-        assertThat(basics.get("playlist").get("url").asText()).contains("PLQEaRBV9gAFsR15tNo2QLF9d2qc-c018p");
-        assertThat(basics.get("resources")).hasSize(1);
-        JsonNode lecture1 = basics.get("topics").get(0);
-        assertThat(lecture1.get("lectureNumber").asInt()).isEqualTo(1);
-        assertThat(lecture1.get("videoUrl").asText()).startsWith("https://www.youtube.com/watch?v=");
-
-        JsonNode spring = roadmap.valueStream().filter(l -> l.get("slug").asText().equals("spring-boot"))
-                .findFirst().orElseThrow();
-        assertThat(spring.get("playlist").get("url").asText()).contains("PLEYgx5hMdopw");
-        assertThat(spring.get("topics").valueStream().filter(t -> !t.get("lectureNumber").isNull()).count())
-                .isEqualTo(40);
-
-        // No resource anywhere sends people to a YouTube search page.
-        assertThat(roadmap.valueStream().flatMap(l -> l.get("resources").valueStream())
-                .noneMatch(r -> r.get("url").asText().contains("results?search_query"))).isTrue();
-    }
-
-    @Test
-    void learnersFollowOneResourcePerLevelAndAttachTheirOwnLinks() throws Exception {
-        Session s = register("tara");
-        JsonNode roadmap = body(mvc.perform(get("/api/roadmap")).andReturn());
-        JsonNode docker = roadmap.valueStream().filter(l -> l.get("slug").asText().equals("docker-cloud"))
-                .findFirst().orElseThrow();
-        long levelId = docker.get("id").asLong();
-        long resourceId = docker.get("resources").get(1).get("id").asLong();
-        long topicId = roadmap.get(0).get("topics").get(9).get("id").asLong(); // Java lecture 10
-
-        mvc.perform(put("/api/me/resources/follow/" + levelId).header("Authorization", s.bearer())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"resourceId\":" + resourceId + "}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.resourceId").value(resourceId));
-        // A resource from another level cannot be followed here.
-        long otherLevelResource = roadmap.get(1).get("resources").get(0).get("id").asLong();
-        mvc.perform(put("/api/me/resources/follow/" + levelId).header("Authorization", s.bearer())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"resourceId\":" + otherLevelResource + "}"))
-                .andExpect(status().isBadRequest());
-
-        // Own link on one lecture: the level is derived from the topic.
-        JsonNode link = body(mvc.perform(post("/api/me/resources/links").header("Authorization", s.bearer())
-                        .contentType(MediaType.APPLICATION_JSON).content("""
-                                {"topicId":%d,"title":"Lecture 10 video","url":"https://www.youtube.com/watch?v=abc"}"""
-                                .formatted(topicId)))
-                .andExpect(status().isCreated()).andReturn());
-        assertThat(link.get("levelId").asLong()).isEqualTo(roadmap.get(0).get("id").asLong());
-        // Only http(s) links are accepted.
-        mvc.perform(post("/api/me/resources/links").header("Authorization", s.bearer())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"levelId\":" + levelId + ",\"title\":\"x\",\"url\":\"javascript:alert(1)\"}"))
-                .andExpect(status().isBadRequest());
-
-        // Own level link can be followed too.
-        long ownId = body(mvc.perform(post("/api/me/resources/links").header("Authorization", s.bearer())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"levelId\":" + levelId + ",\"title\":\"My Docker playlist\",\"url\":\"https://www.youtube.com/playlist?list=PLx\"}"))
-                .andExpect(status().isCreated()).andReturn()).get("id").asLong();
-        mvc.perform(put("/api/me/resources/follow/" + levelId).header("Authorization", s.bearer())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"userResourceId\":" + ownId + "}"))
-                .andExpect(status().isOk());
-        mvc.perform(get("/api/me/resources").header("Authorization", s.bearer()))
-                .andExpect(jsonPath("$.links.length()").value(2))
-                .andExpect(jsonPath("$.choices[0].userResourceId").value(ownId));
-
-        // Links are private: another learner can neither see nor delete them.
-        Session other = register("uma");
-        mvc.perform(get("/api/me/resources").header("Authorization", other.bearer()))
-                .andExpect(jsonPath("$.links.length()").value(0));
-        mvc.perform(delete("/api/me/resources/links/" + ownId).header("Authorization", other.bearer()))
-                .andExpect(status().isNotFound());
-
-        // Deleting the followed link also clears the choice (ON DELETE CASCADE).
-        mvc.perform(delete("/api/me/resources/links/" + ownId).header("Authorization", s.bearer()))
-                .andExpect(status().isNoContent());
-        mvc.perform(get("/api/me/resources").header("Authorization", s.bearer()))
-                .andExpect(jsonPath("$.choices.length()").value(0));
     }
 
     @Test
@@ -373,7 +269,7 @@ class ApiFlowIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void malformedRequestsGetJsonErrorsNotTomcatHtml() throws Exception {
-        mvc.perform(get("/api/roadmap;jsessionid=abc"))
+        mvc.perform(get("/api/auth/providers;jsessionid=abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("request_rejected"));
     }

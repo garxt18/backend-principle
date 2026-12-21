@@ -3,15 +3,16 @@ package com.backendprinciple.playground.auth;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 /**
- * Sends the reset link. Spring Boot only creates a {@link JavaMailSender} when {@code spring.mail.host} is set
- * (any SMTP server works: Gmail with an app password, Brevo, Resend, Mailtrap...). Without one we log the link,
- * which is all you need on localhost.
+ * Sends the reset link. Any SMTP server works (Gmail with an app password, Brevo, Resend, Mailtrap...).
+ * Without {@code spring.mail.host} we log the link, which is all you need on localhost.
  */
 @Component
 public class ResetMailer {
@@ -20,14 +21,20 @@ public class ResetMailer {
 
     private final ObjectProvider<JavaMailSender> mailSender;
     private final PasswordResetProperties props;
+    private final boolean configured;
 
-    public ResetMailer(ObjectProvider<JavaMailSender> mailSender, PasswordResetProperties props) {
+    /** @param mailHost docker compose passes an empty SPRING_MAIL_HOST when it is not set: that means "no SMTP" too */
+    public ResetMailer(ObjectProvider<JavaMailSender> mailSender, PasswordResetProperties props,
+                       @Value("${spring.mail.host:}") String mailHost) {
         this.mailSender = mailSender;
+        this.configured = !mailHost.isBlank();
         this.props = props;
     }
 
+    /** Runs in the background: an SMTP server can take seconds, and the wait would reveal which emails have accounts. */
+    @Async
     public void sendResetLink(String to, String displayName, String link) {
-        JavaMailSender sender = mailSender.getIfAvailable();
+        JavaMailSender sender = configured ? mailSender.getIfAvailable() : null;
         if (sender == null) {
             log.warn("No SMTP server configured (SPRING_MAIL_HOST) - password reset link for {}: {}", to, link);
             return;

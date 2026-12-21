@@ -2,8 +2,7 @@
 
 > learn -> build -> break -> debug -> improve -> repeat
 
-This guide turns the *Backend Engineering Roadmap 2026* into a routine. The same data (with progress tracking)
-lives in the app on the **Java & Spring Boot** page, and is generated from `src/main/resources/roadmap/roadmap.json`.
+This guide turns the *Backend Engineering Roadmap 2026* into a routine.
 
 ## Your two playlists (the only resources for Java and Spring Boot)
 
@@ -13,8 +12,7 @@ lives in the app on the **Java & Spring Boot** page, and is generated from `src/
 | L3 Spring Boot | [Spring Boot Full Course 2026](https://www.youtube.com/playlist?list=PLEYgx5hMdopw) (Hindi) | 1-40 |
 
 Each lecture is one topic in the roadmap. **watch** = the exact video was found. **playlist** = the exact
-video could not be found automatically, so the link opens the playlist - use **+ My link** on that topic in the
-app to save the exact video once you find it. Lecture topics come from the course's own code repositories.
+video could not be found automatically, so the link opens the playlist. Lecture topics come from the course's own code repositories.
 
 ### How to combine a lecture with the Rebuild Lab
 
@@ -24,7 +22,7 @@ app to save the exact video once you find it. Lecture topics come from the cours
 3. **Recall**: retype the same file in **Blind mode**. Wherever you get stuck is what to rewatch.
 4. **Break it**: change something in your own project (remove `@Transactional`, rename a repository method,
    drop an index) and predict what happens before you run it.
-5. **Mark the lecture done** on the Java & Spring Boot page - that keeps your streak going.
+5. **Tick the lecture off** in your own list.
 
 Want a second stack? The **Next.js Task Board** template is the same CRUD idea as the Task Manager API, built
 the Next.js way: Prisma schema -> data access in `lib/` -> server actions -> `route.ts` handlers -> components ->
@@ -35,9 +33,8 @@ the folder and **Sync from computer**.
 
 ### Daily routine
 
-- Set yourself real hours (20 h/week ~ 6 months) and keep the streak alive.
-- Every day: one roadmap topic/lecture + 1-2 problems from [Striver's A2Z sheet](https://takeuforward.org/dsa/strivers-a2z-sheet-learn-dsa-a-to-z)
-  (linked on the Java & Spring Boot page; it tracks solved problems itself, so there is no copy of it in this app).
+- Set yourself real hours (20 h/week ~ 6 months).
+- Every day: one roadmap topic/lecture + 1-2 problems from [Striver's A2Z sheet](https://takeuforward.org/dsa/strivers-a2z-sheet-learn-dsa-a-to-z) (it tracks solved problems itself).
 - Sunday: revise, and re-plan if you fell behind - that is what the plan is for.
 
 Suggested order in the Lab: **Task Manager API** template (a weekend) -> **your own project** -> the
@@ -296,7 +293,10 @@ HI = Hindi / Hinglish, EN = English. Starred items are recommended starting poin
 ## DSA
 
 Follow [Striver's A2Z sheet](https://takeuforward.org/dsa/strivers-a2z-sheet-learn-dsa-a-to-z) and its
-[video playlist](https://www.youtube.com/playlist?list=PLgUwDviBIf0oF6QL8m22w1hIDC1vJ_BHz) on takeUforward directly.
+[video playlist](https://www.youtube.com/playlist?list=PLgUwDviBIf0oF6QL8m22w1hIDC1vJ_BHz) on takeUforward.
+
+Stuck on a question? Open it in **Dry Run** (`/dry-run`) and watch it solved step by step, first with the example, then with
+your own values.
 
 
 ## What NOT to do (from the roadmap)
