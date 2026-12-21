@@ -6,6 +6,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -91,6 +93,34 @@ class LabAiIntegrationTest extends AbstractIntegrationTest {
         mvc.perform(post("/api/lab/files/" + tasks + "/ai-explain").header("Authorization", me)
                 .contentType(MediaType.APPLICATION_JSON).content(third)).andExpect(status().isTooManyRequests());
         mvc.perform(get("/api/lab/ai/status").header("Authorization", me)).andExpect(jsonPath("$.usedToday").value(2));
+    }
+
+    /** The prompt lists the project's other file names, so an answer may only be reused inside the same project. */
+    @Test
+    void cachedAnswersAreNeverSharedBetweenPrivateProjects() throws Exception {
+        when(client.ask(anyString(), anyString())).thenReturn(new LabAiClient.Answer("Uses SecretMergerPlan.java", false, false));
+        String code = "class Same { int n = " + UUID.randomUUID().hashCode() + "; }";
+        for (String who : java.util.List.of(register(), register())) {
+            var out = new java.io.ByteArrayOutputStream();
+            try (var zip = new java.util.zip.ZipOutputStream(out)) {
+                zip.putNextEntry(new java.util.zip.ZipEntry("src/Same.java"));
+                zip.write(code.getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+                zip.putNextEntry(new java.util.zip.ZipEntry("pom.xml"));
+                zip.write("<project/>".getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+            String project = body(mvc.perform(multipart("/api/lab/projects")
+                            .file(new MockMultipartFile("file", "a.zip", "application/zip", out.toByteArray())).param("name", "A")
+                            .header("Authorization", who)).andExpect(status().isCreated()).andReturn())
+                    .get("project").get("id").asText();
+            String file = body(mvc.perform(get("/api/lab/projects/" + project).header("Authorization", who)).andReturn())
+                    .get("files").valueStream().filter(f -> f.get("path").asText().endsWith("Same.java"))
+                    .findFirst().orElseThrow().get("id").asText();
+            mvc.perform(post("/api/lab/files/" + file + "/ai-explain").header("Authorization", who)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.cached").value(false));
+        }
     }
 
     @Test

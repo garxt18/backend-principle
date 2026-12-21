@@ -77,6 +77,52 @@ class ZipProjectImporterTest {
         assertThat(java.time.Duration.ofNanos(System.nanoTime() - start)).isLessThan(java.time.Duration.ofSeconds(2));
     }
 
+    /** A real .env must never reach the database: only the variable names are useful for understanding a project. */
+    @Test
+    void valuesInRealEnvFilesAreNotStored() throws IOException {
+        var result = importer.read(zip(Map.of(
+                "shop/.env", "# keys\nexport STRIPE_KEY=sk_live_abc\nDB_PASSWORD = \"hunter2 x\"\nEMPTY=\nPEM=\"-----BEGIN\nMIIsecret\n-----END\"\n",
+                "shop/prod.env", "TOKEN=t0ps3cret",
+                "shop/.env.example", "STRIPE_KEY=your-key-here",
+                "shop/App.java", "class App {}")));
+        Map<String, String> byPath = result.files().stream()
+                .collect(java.util.stream.Collectors.toMap(ZipProjectImporter.ImportedFile::path, ZipProjectImporter.ImportedFile::content));
+
+        assertThat(byPath.get(".env")).contains("STRIPE_KEY=", "DB_PASSWORD", "# keys")
+                .doesNotContain("sk_live_abc").doesNotContain("hunter2").doesNotContain("MIIsecret");
+        assertThat(byPath.get("prod.env")).contains("TOKEN=").doesNotContain("t0ps3cret");
+        assertThat(byPath.get(".env.example")).isEqualTo("STRIPE_KEY=your-key-here");
+        assertThat(result.skipped()).anyMatch(s -> s.startsWith(".env") || s.startsWith("shop/.env"));
+    }
+
+    /** "build", "logs" or "bin" is output at the project root, but an ordinary package name inside src/. */
+    @Test
+    void sourcePackagesNamedLikeBuildFoldersAreKept() throws IOException {
+        var result = importer.read(zip(Map.of(
+                "pom.xml", "<project/>",
+                "build/Generated.java", "class Generated {}",
+                "src/main/java/shop/logs/AuditLog.java", "class AuditLog {}",
+                "src/app/coverage/page.tsx", "export default function P() {}",
+                "src/node_modules/x/index.js", "x")));
+        assertThat(result.files()).extracting(ZipProjectImporter.ImportedFile::path)
+                .containsExactlyInAnyOrder("pom.xml", "src/main/java/shop/logs/AuditLog.java", "src/app/coverage/page.tsx");
+    }
+
+    /** Zips from older tools store file names in the computer's own encoding instead of UTF-8. */
+    @Test
+    void oneOddFileNameDoesNotRejectTheWholeZip() throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(out, StandardCharsets.ISO_8859_1)) {
+            for (String name : new String[] {"docs/r\u00e9sum\u00e9.pdf", "src/App.java", "pom.xml"}) {
+                zos.putNextEntry(new ZipEntry(name));
+                zos.write("class App {}".getBytes(StandardCharsets.UTF_8));
+                zos.closeEntry();
+            }
+        }
+        var result = importer.read(new ByteArrayInputStream(out.toByteArray()));
+        assertThat(result.files()).extracting(ZipProjectImporter.ImportedFile::path).containsExactlyInAnyOrder("src/App.java", "pom.xml");
+    }
+
     @Test
     void rejectsGarbage() {
         assertThatThrownBy(() -> importer.read(new ByteArrayInputStream("definitely not a zip".getBytes(StandardCharsets.UTF_8))))
@@ -87,7 +133,10 @@ class ZipProjectImporterTest {
     void sanitizeBlocksTraversalAndAbsolutePaths() {
         assertThat(ZipProjectImporter.sanitize("a/../b")).isNull();
         assertThat(ZipProjectImporter.sanitize("/etc/x")).isNull();
-        assertThat(ZipProjectImporter.sanitize("a\\b")).isNull();
+        assertThat(ZipProjectImporter.sanitize("a\\..\\b")).isNull();
+        assertThat(ZipProjectImporter.sanitize("C:\\Windows\\x")).isNull();
+        // Zips made by older Windows tools separate folders with "\"; they are the same project.
+        assertThat(ZipProjectImporter.sanitize("src\\Main.java")).isEqualTo("src/Main.java");
         assertThat(ZipProjectImporter.sanitize("src/Main.java")).isEqualTo("src/Main.java");
     }
 

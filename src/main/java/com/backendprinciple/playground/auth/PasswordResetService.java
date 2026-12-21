@@ -1,13 +1,18 @@
 package com.backendprinciple.playground.auth;
 
 import com.backendprinciple.playground.common.error.ApiException;
+import com.backendprinciple.playground.common.security.SecureTokens;
 import com.backendprinciple.playground.user.User;
 import com.backendprinciple.playground.user.UserRepository;
-import java.security.SecureRandom;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Base64;
+import java.util.Optional;
+import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +30,8 @@ public class PasswordResetService {
 
     /** At most this many links per account per hour, so the form cannot be used to flood someone's inbox. */
     static final int MAX_LINKS_PER_HOUR = 3;
-    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Set<String> LOCAL_HOSTS = Set.of("localhost", "127.0.0.1", "[::1]");
+    private static final Logger log = LoggerFactory.getLogger(PasswordResetService.class);
 
     private final UserRepository users;
     private final PasswordResetTokenRepository tokens;
@@ -48,28 +54,31 @@ public class PasswordResetService {
     }
 
     /**
-     * @param baseUrl the site address to put in the link when {@code app.password-reset.public-url} is not set
+     * @param requestUrl the address this request came in on; only used for the link while developing on localhost
      */
     @Transactional
-    public void requestReset(String email, String baseUrl) {
+    public void requestReset(String email, String requestUrl) {
+        Optional<String> site = siteUrl(requestUrl);
+        if (site.isEmpty()) {
+            log.error("Password reset is off: set APP_PUBLIC_URL to the address of this site, e.g. https://learn.example.com");
+            return;
+        }
         users.findByEmail(User.normalizeEmail(email)).filter(User::isEnabled).ifPresent(user -> {
             Instant now = clock.instant();
             if (tokens.countCreatedSince(user.getId(), now.minus(Duration.ofHours(1))) >= MAX_LINKS_PER_HOUR) {
                 return; // silently: same answer as for an unknown email
             }
             tokens.spendAllForUser(user.getId(), now);
-            byte[] bytes = new byte[32];
-            RANDOM.nextBytes(bytes);
-            String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-            tokens.save(new PasswordResetToken(user.getId(), RefreshTokenService.hash(raw), now, now.plus(props.linkTtl())));
-            mailer.sendResetLink(user.getEmail(), user.getDisplayName(), linkBase(baseUrl) + "/reset-password?token=" + raw);
+            String raw = SecureTokens.random();
+            tokens.save(new PasswordResetToken(user.getId(), SecureTokens.sha256(raw), now, now.plus(props.linkTtl())));
+            mailer.sendResetLink(user.getEmail(), user.getDisplayName(), site.get() + "/reset-password?token=" + raw);
         });
     }
 
     @Transactional
     public void resetPassword(String rawToken, String newPassword) {
         Instant now = clock.instant();
-        PasswordResetToken token = tokens.findByTokenHash(RefreshTokenService.hash(rawToken))
+        PasswordResetToken token = tokens.findByTokenHash(SecureTokens.sha256(rawToken))
                 .filter(t -> t.isUsable(now))
                 .orElseThrow(() -> ApiException.badRequest("This reset link is invalid or has expired. Ask for a new one."));
         User user = users.findById(token.getUserId())
@@ -81,9 +90,24 @@ public class PasswordResetService {
         refreshTokens.revokeAllForUser(user.getId()); // whoever knew the old password is logged out everywhere
     }
 
-    private String linkBase(String baseUrl) {
+    /** Housekeeping: used and expired links are worthless after a day. Runs hourly. */
+    @Scheduled(cron = "0 27 * * * *")
+    @Transactional
+    public void purgeExpired() {
+        tokens.deleteExpiredBefore(clock.instant().minus(Duration.ofDays(1)));
+    }
+
+    /**
+     * The address to put in the email. The request's own address comes from the Host header, which the sender
+     * controls: with a forged one the victim's link would lead to the attacker's server. So it is trusted only on
+     * localhost, and a real site must be configured with APP_PUBLIC_URL.
+     */
+    private Optional<String> siteUrl(String requestUrl) {
         String configured = props.publicUrl();
-        String base = configured == null || configured.isBlank() ? baseUrl : configured;
-        return base.strip().replaceAll("/+$", "");
+        if (configured != null && !configured.isBlank()) {
+            return Optional.of(configured.strip().replaceAll("/+$", ""));
+        }
+        return LOCAL_HOSTS.contains(URI.create(requestUrl).getHost())
+                ? Optional.of(requestUrl.replaceAll("/+$", "")) : Optional.empty();
     }
 }

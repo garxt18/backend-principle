@@ -8,20 +8,22 @@ export function RequireAuth({ admin }: { admin?: boolean }) {
   const { status, user } = useAuth();
   const location = useLocation();
   if (status === 'loading') return <div className="container"><PageSkeleton /></div>;
-  if (status === 'anonymous') return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (status === 'anonymous') return <Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash }} />;
   if (admin && user?.role !== 'ADMIN') return <Navigate to="/" replace />;
   return <Outlet />;
 }
 
-/** Login/signup/forgot password: logged-in users go straight to the home page. */
+/** Login/signup/forgot password: once logged in, go to the page that asked for the login, or home. */
 export function GuestOnly({ children }: { children: ReactNode }) {
   const { status } = useAuth();
+  const from = (useLocation().state as { from?: string } | null)?.from;
   if (status === 'loading') return null;
-  if (status === 'authenticated') return <Navigate to="/" replace />;
+  if (status === 'authenticated') return <Navigate to={from ?? '/'} replace />;
   return <>{children}</>;
 }
 
-export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+/** Keeps a crash to the part it happened in. "quiet" is for extras: they disappear and the page stays. */
+export class ErrorBoundary extends Component<{ children: ReactNode; quiet?: boolean }, { error: Error | null }> {
   state = { error: null as Error | null };
 
   static getDerivedStateFromError(error: Error) {
@@ -33,6 +35,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
   }
 
   render() {
+    if (this.state.error && this.props.quiet) return null;
     if (this.state.error) {
       return (
         <div className="container page">

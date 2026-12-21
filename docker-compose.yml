@@ -7,7 +7,9 @@ services:
       POSTGRES_USER: playground
       POSTGRES_PASSWORD: ${DB_PASSWORD:-playground}
     ports:
-      - "5432:5432"          # so IntelliJ / DBeaver / psql on your laptop can connect too
+      # For IntelliJ / DBeaver / psql on this computer only (127.0.0.1), never the whole network.
+      # PostgreSQL already installed on this computer? Set DB_PORT=5433 in .env.
+      - "127.0.0.1:${DB_PORT:-55433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data   # data survives 'docker compose down'
     healthcheck:
@@ -22,20 +24,24 @@ services:
       db:
         condition: service_healthy   # wait until Postgres accepts connections
     ports:
-      - "8080:8080"
+      - "${APP_PORT:-8080}:8080"
     environment:
       DB_URL: jdbc:postgresql://db:5432/playground   # 'db' = the service name above (Docker's internal DNS)
       DB_USERNAME: playground
       DB_PASSWORD: ${DB_PASSWORD:-playground}
-      APP_JWT_SECRET: ${APP_JWT_SECRET:-change-me-to-a-long-random-string-of-32+-chars}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-}   # empty = a random key on every start
       APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:-}
       APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}          # optional "Continue with Google"
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}          # optional "Continue with GitHub"
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      LAB_MAX_UPLOAD: ${LAB_MAX_UPLOAD:-100MB}         # the largest zip people may import
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
       SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-}          # optional SMTP for "forgot password" emails
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}        # optional AI explanations (or GEMINI_API_KEY)
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AI_DAILY_LIMIT: ${AI_DAILY_LIMIT:-20}
       SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
       SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
       SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}

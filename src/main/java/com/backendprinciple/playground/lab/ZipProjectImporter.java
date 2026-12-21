@@ -12,6 +12,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.zip.ZipEntry;
@@ -27,17 +28,19 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>Zip bomb: skipped entries are never decompressed, and for kept ones we count the bytes we
  *       actually decompress and stop at a hard limit, instead of trusting the sizes in the zip header.</li>
- *   <li>Zip slip: entry names with "..", absolute paths or backslashes are rejected.</li>
+ *   <li>Zip slip: entry names with "..", absolute paths or drive letters are rejected.</li>
+ *   <li>Secrets: the values inside real .env files are dropped before anything is stored ({@link EnvRedactor}).</li>
  *   <li>Binary/huge files and build output (target/, node_modules/, .git/ ...) are skipped.</li>
  * </ul>
  */
 @Component
 public class ZipProjectImporter {
 
-    private static final Set<String> IGNORED_DIRS = Set.of("target", "build", "out", "bin", ".git", ".idea",
-            ".vscode", ".gradle", "node_modules", ".mvn", "__MACOSX", ".settings", "dist", "logs",
-            "_reference", // _reference = the originals inside a Rebuild Lab progress export
-            ".next", ".vercel", ".turbo", "coverage", ".nuxt", ".svelte-kit");
+    private static final Set<String> IGNORED_DIRS = Set.of(".git", ".idea", ".vscode", ".gradle", "node_modules", ".mvn",
+            "__MACOSX", ".settings", ".next", ".vercel", ".turbo", ".nuxt", ".svelte-kit",
+            "_reference"); // the originals inside a Rebuild Lab progress export
+    /** Build output, unless it sits below src/: there "logs" or "build" is an ordinary package or route name. */
+    private static final Set<String> OUTPUT_DIRS = Set.of("target", "build", "out", "bin", "dist", "logs", "coverage");
     /** Generated or lock files: huge, not written by hand, nothing to learn from retyping them. */
     private static final Set<String> IGNORED_FILES = Set.of("package-lock.json", "pnpm-lock.yaml", "yarn.lock",
             "bun.lockb", "next-env.d.ts", "tsconfig.tsbuildinfo");
@@ -78,9 +81,10 @@ public class ZipProjectImporter {
     public ImportResult read(Path zipPath) {
         List<ImportedFile> files = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
         int overLimit = 0;
         long totalBytes = 0;
-        try (ZipFile zip = new ZipFile(zipPath.toFile(), StandardCharsets.UTF_8)) {
+        try (ZipFile zip = open(zipPath)) {
             var entries = zip.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
@@ -116,8 +120,16 @@ public class ZipProjectImporter {
                     report(skipped, path + " (not a UTF-8 text file)");
                     continue;
                 }
+                if (!seen.add(path)) {
+                    continue; // the same file twice in one zip: keep the first
+                }
+                text = normalizeNewlines(text);
+                if (EnvRedactor.appliesTo(path)) {
+                    text = EnvRedactor.redact(text);
+                    report(skipped, path + " (only the variable names were kept, the secret values were not stored)");
+                }
                 totalBytes += bytes.length;
-                files.add(new ImportedFile(path, normalizeNewlines(text)));
+                files.add(new ImportedFile(path, text));
             }
         } catch (ZipException e) {
             throw ApiException.badRequest("That is not a valid .zip file");
@@ -129,6 +141,15 @@ public class ZipProjectImporter {
                     + props.maxFilesPerProject() + " files / " + props.maxTotalBytes() / 1_000_000 + " MB of code reached)");
         }
         return new ImportResult(stripCommonRoot(files), skipped);
+    }
+
+    /** File names are UTF-8, except in zips from some older tools; then a strange name must not spoil the whole upload. */
+    private static ZipFile open(Path zipPath) throws IOException {
+        try {
+            return new ZipFile(zipPath.toFile(), StandardCharsets.UTF_8);
+        } catch (ZipException notUtf8) {
+            return new ZipFile(zipPath.toFile(), StandardCharsets.ISO_8859_1);
+        }
     }
 
     private static final int MAX_REPORTED = 50;
@@ -166,8 +187,13 @@ public class ZipProjectImporter {
         return out.toByteArray();
     }
 
-    static String sanitize(String name) {
-        if (name == null || name.isBlank() || name.contains("\\") || name.startsWith("/") || name.contains("\0")) {
+    /** The entry's path with "/" separators, or null when it is absolute or tries to leave the project folder. */
+    static String sanitize(String rawName) {
+        if (rawName == null || rawName.isBlank() || rawName.contains("\0")) {
+            return null;
+        }
+        String name = rawName.replace('\\', '/').replaceAll("/{2,}", "/"); // old Windows zips use backslashes
+        if (name.startsWith("/") || name.matches("^[A-Za-z]:.*")) {
             return null;
         }
         for (String part : name.split("/")) {
@@ -179,10 +205,12 @@ public class ZipProjectImporter {
     }
 
     private static boolean isIgnored(String path) {
+        boolean insideSource = false;
         for (String part : path.split("/")) {
-            if (IGNORED_DIRS.contains(part)) {
+            if (IGNORED_DIRS.contains(part) || !insideSource && OUTPUT_DIRS.contains(part)) {
                 return true;
             }
+            insideSource |= part.equals("src");
         }
         String name = FileClassifier.fileName(path);
         return name.equals(".DS_Store") || name.endsWith(".class") || name.endsWith(".jar")

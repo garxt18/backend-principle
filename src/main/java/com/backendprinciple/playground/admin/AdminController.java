@@ -1,19 +1,23 @@
 package com.backendprinciple.playground.admin;
 
+import com.backendprinciple.playground.activity.ActivityService;
 import com.backendprinciple.playground.auth.RefreshTokenService;
 import com.backendprinciple.playground.common.error.ApiException;
 import com.backendprinciple.playground.common.security.AuthUser;
 import com.backendprinciple.playground.common.security.CurrentUser;
 import com.backendprinciple.playground.common.web.PageResponse;
 import com.backendprinciple.playground.lab.LabProjectRepository;
-import com.backendprinciple.playground.progress.TopicProgressRepository;
 import com.backendprinciple.playground.user.Role;
 import com.backendprinciple.playground.user.User;
 import com.backendprinciple.playground.user.UserDto;
 import com.backendprinciple.playground.user.UserRepository;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -33,15 +37,15 @@ public class AdminController {
 
     private final UserRepository users;
     private final LabProjectRepository projects;
-    private final TopicProgressRepository progress;
     private final RefreshTokenService refreshTokens;
+    private final ActivityService activity;
     private final Clock clock;
 
-    public AdminController(UserRepository users, LabProjectRepository projects, TopicProgressRepository progress,
-                           RefreshTokenService refreshTokens, Clock clock) {
+    public AdminController(UserRepository users, LabProjectRepository projects, RefreshTokenService refreshTokens,
+                           ActivityService activity, Clock clock) {
+        this.activity = activity;
         this.users = users;
         this.projects = projects;
-        this.progress = progress;
         this.refreshTokens = refreshTokens;
         this.clock = clock;
     }
@@ -55,7 +59,18 @@ public class AdminController {
     @GetMapping("/stats")
     public Stats stats() {
         Instant weekAgo = clock.instant().minus(Duration.ofDays(7));
-        return new Stats(users.count(), projects.count(), progress.countDistinctUsersActiveSince(weekAgo));
+        return new Stats(users.count(), projects.count(), activity.peopleActiveSince(weekAgo));
+    }
+
+    /** Who is active, what they open and how far they are. */
+    @GetMapping("/activity")
+    public ActivityService.Dashboard activity(@RequestParam(required = false) String tz) {
+        return activity.dashboard(zone(tz));
+    }
+
+    @GetMapping("/users/{id}/activity")
+    public List<ActivityService.Event> userActivity(@PathVariable UUID id) {
+        return activity.latest(id, 200);
     }
 
     @GetMapping("/users")
@@ -64,7 +79,7 @@ public class AdminController {
                                        @RequestParam(defaultValue = "20") int size) {
         var pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100), Sort.by("createdAt").descending());
         return PageResponse.of(
-                users.findByEmailContainingIgnoreCaseOrDisplayNameContainingIgnoreCase(q, q, pageable), UserDto::from);
+                users.findByEmailContainingIgnoreCaseOrDisplayNameContainingIgnoreCase(q, q, pageable), u -> UserDto.from(u).withoutAvatar());
     }
 
     @PatchMapping("/users/{id}")
@@ -83,6 +98,15 @@ public class AdminController {
         if (req.role() != null) {
             user.setRole(req.role());
         }
-        return UserDto.from(user);
+        return UserDto.from(user).withoutAvatar();
+    }
+
+    /** The browser sends its time zone, e.g. Asia/Kolkata. A missing or unknown one means UTC, not an error. */
+    private static ZoneId zone(String tz) {
+        try {
+            return tz == null ? ZoneOffset.UTC : ZoneId.of(tz);
+        } catch (DateTimeException unknown) {
+            return ZoneOffset.UTC;
+        }
     }
 }

@@ -22,7 +22,7 @@ box that runs the same way on every computer.
 | **docker compose** | Starts several containers together with one command | `docker-compose.yml` starts Postgres + the app and connects them |
 | **Volume** | Storage that survives when a container is deleted | `pgdata` keeps your database data |
 
-Why this matters for you as a backend engineer (roadmap Level 12):
+Why this matters for you as a backend engineer (level 12 of the learning path):
 
 - **"Works on my machine" disappears.** Same Postgres version, same Java version, everywhere.
 - **One command** starts the whole system: `docker compose up`.
@@ -75,7 +75,8 @@ cd backend-principle
 cp .env.example .env        # Windows PowerShell: copy .env.example .env
 ```
 
-Open `.env` and set at least `APP_JWT_SECRET` to a long random string and your admin email/password.
+It works as it is. To get an admin account, open `.env` and set `APP_ADMIN_EMAIL` and `APP_ADMIN_PASSWORD`. Set
+`APP_JWT_SECRET` to a long random string if you want to stay logged in when the app restarts.
 
 ```bash
 docker compose up --build
@@ -115,7 +116,7 @@ docker compose up --build         # rebuild after you change code
    ```
 4. Open http://localhost:8080. API docs: http://localhost:8080/swagger-ui.html
 
-Flyway creates all tables automatically; the roadmap (with the Java and Spring Boot lecture lists) and the Rebuild Lab templates are loaded on startup.
+Flyway creates all tables automatically; the example projects are loaded on startup.
 
 ### Editing the React UI with live reload
 
@@ -136,7 +137,9 @@ APP_ADMIN_EMAIL=you@example.com
 APP_ADMIN_PASSWORD=a-long-password-12+chars
 ```
 
-Admins can manage users and edit the roadmap resources at `/admin`.
+Then log in with that email and password. Signing up with that email is refused, so nobody else can become admin.
+
+Admins see who uses the site and manage accounts at `/admin`.
 
 ---
 
@@ -160,10 +163,11 @@ TEST_DB_URL=jdbc:postgresql://localhost:5432/playground_test ./mvnw verify
 | Problem | Fix |
 |---|---|
 | `Connection to localhost:5432 refused` | The database is not running: `docker compose up -d db` |
-| `port 5432 is already allocated` | You already have Postgres installed locally. Stop it, or change `"5432:5432"` to `"5433:5432"` and use `DB_URL=jdbc:postgresql://localhost:5433/playground` |
-| `port 8080 is already in use` | Another app uses 8080. Run with `PORT=8081` |
+| `port 5432 is already allocated` | You already have Postgres installed locally. Stop it, or set `DB_PORT=5433` in `.env`. For Path B also set `DB_URL=jdbc:postgresql://localhost:5433/playground` |
+| `password authentication failed for user "playground"` | Your computer may already have a `DB_PASSWORD` environment variable from another project. Set `DB_PASSWORD=playground` in the IntelliJ run configuration |
+| `port 8080 is already in use` | Another app uses 8080. Set `APP_PORT=8081` in `.env` (Docker) or `PORT=8081` (IntelliJ) |
 | Docker says "Cannot connect to the Docker daemon" | Start Docker Desktop and wait until it says "running" |
 | `JAVA_HOME is not set` / wrong Java version | Install JDK 21 and point IntelliJ (File -> Project Structure -> SDK) at it |
 | Build fails in the `frontend` step behind a proxy | Build only the backend with `-Dskip.frontend=true`, or configure npm's proxy |
 | Page shows `HTTP Status 400 – Bad Request` after logging in | Old cookies from other apps you ran on `localhost` made the request too big. Fixed in the code (limit raised to 64 KB); on an older copy, clear cookies for `localhost` (browser settings → Cookies → localhost → Delete) or use a private window |
-| Logged out after restarting the app | Normal in dev if `APP_JWT_SECRET` changed; just log in again |
+| Logged out after restarting the app | Normal when `APP_JWT_SECRET` is empty or changed. Set it to a fixed random value to stay logged in |

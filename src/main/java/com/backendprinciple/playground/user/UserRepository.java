@@ -13,6 +13,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByGoogleSubject(String googleSubject);
 
+    Optional<User> findByGithubSubject(String githubSubject);
+
     boolean existsByEmail(String email);
 
     Page<User> findByEmailContainingIgnoreCaseOrDisplayNameContainingIgnoreCase(

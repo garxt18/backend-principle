@@ -1,0 +1,9 @@
+# Same line endings on every machine. Without this, Git on Windows rewrites mvnw with CRLF
+# and "docker compose up --build" fails inside the Linux container.
+*           text=auto eol=lf
+*.cmd       text eol=crlf
+*.png       binary
+*.jpg       binary
+*.ico       binary
+*.woff2     binary
+*.jar       binary

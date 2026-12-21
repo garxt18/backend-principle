@@ -15,7 +15,7 @@
     <artifactId>task-manager-api</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>task-manager-api</name>
-    <description>Roadmap Project 1: Task Management REST API</description>
+    <description>Task Management REST API</description>
 
     <properties>
         <java.version>21</java.version>

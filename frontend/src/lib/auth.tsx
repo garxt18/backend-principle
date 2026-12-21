@@ -47,12 +47,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    try {
-      await api('/api/auth/logout', { method: 'POST' });
-    } finally {
-      clear();
-    }
-  }, [clear]);
+    // Only the server can remove the login cookie. If it cannot be reached, stay logged in rather than pretend.
+    await api('/api/auth/logout', { method: 'POST' });
+    // A fresh page load: nothing of this user stays in memory, and the next one starts at home.
+    window.location.assign('/');
+  }, []);
 
   return <AuthContext.Provider value={{ status, user, signIn, signOut, setUser }}>{children}</AuthContext.Provider>;
 }

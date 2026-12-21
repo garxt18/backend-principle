@@ -28,13 +28,23 @@ public class UserService {
         if (req.displayName() != null) {
             user.rename(req.displayName());
         }
-        if (req.preferredLanguage() != null) {
-            user.setPreferredLanguage(req.preferredLanguage());
-        }
         return user; // dirty checking: Hibernate flushes the change when the transaction commits
     }
 
-    /** Accounts that sign in with Google (no password yet) can set one without a current password. */
+    @Transactional
+    public User changeAvatar(UUID id, String avatar) {
+        User user = get(id);
+        user.setAvatar(avatar);
+        return user;
+    }
+
+    /** @param username a profile that exists on LeetCode; null unlinks it */
+    @Transactional
+    public void linkLeetCode(UUID id, String username) {
+        get(id).setLeetcodeUsername(username);
+    }
+
+    /** Accounts that sign in with Google or GitHub (no password yet) can set one without a current password. */
     @Transactional
     public void changePassword(UUID id, String currentPassword, String newPassword) {
         User user = get(id);

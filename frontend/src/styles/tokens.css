@@ -1,101 +1,111 @@
-/* Design tokens. Two themes: dark (default) and light, switched with <html data-theme="...">.
-   Neutral greys + one warm accent; difficulty colours follow the usual green / amber / red convention. */
+/* Design tokens. Two themes, switched with <html data-theme="...">: completely black, or completely white.
+   One colour of ink per theme. Green is the only other colour and always means "done" or "live"; red means "wrong". */
 :root {
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-sans: 'Archivo Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Instrument Serif', 'Times New Roman', serif;
+  --font-hand: 'Caveat Variable', cursive;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 
-  --radius-sm: 6px;
-  --radius: 10px;
-  --radius-lg: 14px;
-  --container: 1120px;
-  --nav-h: 58px;
+  --radius: 11px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --container: 1520px;
+  --gutter: clamp(18px, 4vw, 72px); /* the one margin at the left and right of every page */
+  --head-h: 80px;
+  --nav-h: 0px;   /* there is no top bar; sticky things start at the top edge */
+  --dock-h: 56px;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-fast: 120ms;
-  --dur: 220ms;
-  --dur-slow: 600ms;
+  --ease-spring: linear(0, 0.32 7%, 0.9 21%, 1.06 30%, 1.08 36%, 1.01 54%, 0.996 72%, 1);
+  --dur-fast: 140ms;
+  --dur: 260ms;
+  --dur-slow: 640ms;
 }
 
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0b0b0c;
-  --bg-nav: rgba(11, 11, 12, 0.78);
-  --surface: #141416;
-  --surface-2: #1b1b1e;
-  --surface-3: #232327;
-  --border: #26262a;
-  --border-strong: #3a3a40;
-  --text: #f4f4f5;
-  --text-2: #a1a1aa;
-  --text-3: #71717a;
+  --bg: #0a0a0a;
+  --bg-nav: rgba(10, 10, 10, 0.86);
+  --surface: #111111;
+  --surface-2: #191919;
+  --surface-3: #262626;
+  --border: #202020;
+  --border-strong: #363636;
+  --text: #fafafa;
+  --text-2: #a1a1a1;
+  --text-3: #858585;
 
-  --accent: #f97316;
-  --accent-hover: #fb8a3c;
-  --accent-contrast: #0b0b0c;
-  --accent-soft: rgba(249, 115, 22, 0.12);
-  --accent-ring: rgba(249, 115, 22, 0.35);
+  --accent: #fafafa;
+  --accent-hover: #ffffff;
+  --accent-contrast: #0a0a0a;
+  --accent-soft: rgba(255, 255, 255, 0.08);
+  --accent-ring: rgba(255, 255, 255, 0.26);
 
-  --success: #22c55e;
-  --success-soft: rgba(34, 197, 94, 0.12);
-  --warning: #eab308;
-  --warning-soft: rgba(234, 179, 8, 0.12);
-  --danger: #ef4444;
-  --danger-soft: rgba(239, 68, 68, 0.12);
+  /* the glossy button: light on black, dark on white */
+  --gloss: linear-gradient(180deg, #ffffff, #c9c9c9);
+  --gloss-ink: #0a0a0a;
+  --gloss-edge: inset 0 1px 0 #ffffff, inset 0 -1px 0 rgba(0, 0, 0, 0.22), 0 2px 4px rgba(0, 0, 0, 0.35), 0 9px 20px -9px rgba(255, 255, 255, 0.45);
+  --gloss-2: linear-gradient(180deg, #343434, #1c1c1c);
+  --gloss-2-edge: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1px 0 rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.35);
 
-  --easy: #22c55e;
-  --medium: #eab308;
-  --hard: #ef4444;
+  --success: #2ecc82;
+  --success-soft: rgba(46, 204, 130, 0.13);
+  --warning: #d4d4d4;
+  --warning-soft: rgba(255, 255, 255, 0.09);
+  --danger: #f8717f;
+  --danger-soft: rgba(248, 113, 127, 0.12);
 
-  --code-bg: #0f0f11;
-  --code-done: #5b5b63;
-  --shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset, 0 8px 24px rgba(0, 0, 0, 0.35);
-  --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.55);
-  --heat-0: #1b1b1e;
-  --heat-1: #4a2a14;
-  --heat-2: #8a4312;
-  --heat-3: #c85a12;
-  --heat-4: #f97316;
+  /* the heatmap: nothing, then four steps of green */
+  --heat-0: #1a1a1a; --heat-1: #0f4a30; --heat-2: #157a4c; --heat-3: #22a86a; --heat-4: #4be39b;
+
+  --code-bg: #0d0d0d;
+  --code-done: #5c5c5c;
+  --dock: rgba(38, 38, 38, 0.94);
+  --dock-key: #333333;
+  --shadow: none;
+  --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 [data-theme='light'] {
   color-scheme: light;
-  --bg: #fafafa;
-  --bg-nav: rgba(250, 250, 250, 0.82);
+  --bg: #ffffff;
+  --bg-nav: rgba(255, 255, 255, 0.9);
   --surface: #ffffff;
-  --surface-2: #f4f4f5;
-  --surface-3: #e9e9ec;
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --text: #18181b;
-  --text-2: #52525b;
-  --text-3: #8b8b94;
+  --surface-2: #f5f5f5;
+  --surface-3: #e8e8e8;
+  --border: #e5e5e5;
+  --border-strong: #cfcfcf;
+  --text: #0a0a0a;
+  --text-2: #525252;
+  --text-3: #6e6e6e;
 
-  --accent: #ea580c;
-  --accent-hover: #c2410c;
+  --accent: #0a0a0a;
+  --accent-hover: #000000;
   --accent-contrast: #ffffff;
-  --accent-soft: rgba(234, 88, 12, 0.09);
-  --accent-ring: rgba(234, 88, 12, 0.3);
+  --accent-soft: rgba(0, 0, 0, 0.05);
+  --accent-ring: rgba(0, 0, 0, 0.2);
 
-  --success: #16a34a;
-  --success-soft: rgba(22, 163, 74, 0.1);
-  --warning: #b58105;
-  --warning-soft: rgba(202, 138, 4, 0.12);
-  --danger: #dc2626;
-  --danger-soft: rgba(220, 38, 38, 0.08);
+  --gloss: linear-gradient(180deg, #454545, #0a0a0a);
+  --gloss-ink: #ffffff;
+  --gloss-edge: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.22), 0 9px 20px -9px rgba(0, 0, 0, 0.6);
+  --gloss-2: linear-gradient(180deg, #ffffff, #f0f0f0);
+  --gloss-2-edge: inset 0 1px 0 #ffffff, inset 0 0 0 1px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.08);
 
-  --easy: #16a34a;
-  --medium: #c28a04;
-  --hard: #dc2626;
+  --success: #0b7d4b;
+  --success-soft: rgba(11, 125, 75, 0.1);
+  --warning: #404040;
+  --warning-soft: rgba(0, 0, 0, 0.06);
+  --danger: #be1f38;
+  --danger-soft: rgba(190, 31, 56, 0.07);
 
-  --code-bg: #fbfbfb;
-  --code-done: #a1a1aa;
-  --shadow: 0 1px 2px rgba(24, 24, 27, 0.04), 0 4px 16px rgba(24, 24, 27, 0.05);
-  --shadow-pop: 0 12px 40px rgba(24, 24, 27, 0.14);
-  --heat-0: #ececef;
-  --heat-1: #fed7aa;
-  --heat-2: #fdba74;
-  --heat-3: #fb923c;
-  --heat-4: #ea580c;
+  --heat-0: #eeeeee; --heat-1: #b5ecd0; --heat-2: #63cf98; --heat-3: #219a62; --heat-4: #0b6b40;
+
+  --code-bg: #fafafa;
+  --code-done: #a3a3a3;
+  --dock: rgba(255, 255, 255, 0.94);
+  --dock-key: #ffffff;
+  --shadow: none;
+  --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.06);
 }

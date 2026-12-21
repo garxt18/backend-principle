@@ -12,6 +12,8 @@ export default defineConfig({
       '/actuator': 'http://localhost:8080',
     },
   },
+  // The Dry Run worker loads its questions file by file.
+  worker: { format: 'es' },
   build: {
     outDir: 'dist',
     sourcemap: false,

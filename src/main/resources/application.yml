@@ -32,10 +32,10 @@ spring:
       fail-on-null-for-primitives: false
   servlet:
     multipart:
-      # No limit on the uploaded .zip: node_modules/, .git/, build output and images inside it are never
-      # unpacked (see ZipProjectImporter). What is stored is capped by app.lab.* below.
-      max-file-size: ${LAB_MAX_UPLOAD:-1}
-      max-request-size: ${LAB_MAX_UPLOAD:-1}
+      # Largest .zip somebody may upload. node_modules/, .git/, build output and images inside it are never unpacked
+      # (see ZipProjectImporter), and what is stored is capped by app.lab.* below.
+      max-file-size: ${LAB_MAX_UPLOAD:100MB}
+      max-request-size: -1       # only the file counts; the form fields around it are tiny
   # SMTP for the password reset email (optional). Spring Boot reads SPRING_MAIL_HOST, SPRING_MAIL_PORT,
   # SPRING_MAIL_USERNAME and SPRING_MAIL_PASSWORD from the environment on its own.
   mail:
@@ -64,18 +64,22 @@ server:
 
 app:
   jwt:
-    # HS256 signing key - at least 32 characters. MUST be overridden outside local dev.
-    secret: ${APP_JWT_SECRET:local-dev-only-secret-change-me-please-0123456789}
+    # HS256 signing key, at least 32 characters. Empty = a random one on every start (fine for a single instance).
+    secret: ${APP_JWT_SECRET:}
     issuer: backend-playground
     access-token-ttl: ${APP_ACCESS_TTL:15m}
     refresh-token-ttl: ${APP_REFRESH_TTL:14d}
     secure-cookie: ${APP_SECURE_COOKIE:false}
     refresh-reuse-grace: ${APP_REFRESH_REUSE_GRACE:30s}
-  # "Continue with Google" (optional). Create an OAuth client in Google Cloud Console - see docs/DEPLOYMENT.md.
-  google:
-    client-id: ${GOOGLE_CLIENT_ID:}
-    client-secret: ${GOOGLE_CLIENT_SECRET:}
-    # Public address used for Google's redirect URL. Render sets RENDER_EXTERNAL_URL automatically.
+  # "Continue with Google" and "Continue with GitHub" (both optional) - see docs/DEPLOYMENT.md.
+  social-login:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+    github:
+      client-id: ${GITHUB_CLIENT_ID:}
+      client-secret: ${GITHUB_CLIENT_SECRET:}
+    # Public address used for the redirect URL. Render sets RENDER_EXTERNAL_URL automatically.
     public-url: ${APP_PUBLIC_URL:${RENDER_EXTERNAL_URL:}}
   # "Forgot password" emails. Without SPRING_MAIL_HOST the reset link is written to the server log instead.
   password-reset:
@@ -90,11 +94,14 @@ app:
   rate-limit:
     auth-per-minute: ${APP_AUTH_RATE:10}
     api-per-minute: ${APP_API_RATE:300}
+    contact-per-hour: ${APP_CONTACT_RATE:5}   # messages from one address through the contact form
   lab:
     max-projects-per-user: ${LAB_MAX_PROJECTS:15}
     max-files-per-project: ${LAB_MAX_FILES:1000}
     max-file-bytes: ${LAB_MAX_FILE_BYTES:200000}
     max-total-bytes: ${LAB_MAX_TOTAL_BYTES:20000000}
+    # Largest repository zip fetched for "import from GitHub" (it is deleted right after reading).
+    max-github-bytes: ${LAB_MAX_GITHUB_BYTES:1000000000}
     # Optional AI explanations in the study editor. With no key set they are off and the free
     # rule-based explainer is used. Set ONE of the keys; AI_PROVIDER only matters if you set both.
     ai:

@@ -1,7 +1,7 @@
 import { CheckCircle2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Button, Field } from '../components/ui';
+import { Button, Field, PasswordInput } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 
 /** Step 2 of "forgot password": the emailed link opens this page with ?token=... */
@@ -57,7 +57,7 @@ export default function ResetPassword() {
         <form className="card auth-card stack-lg" onSubmit={submit}>
           <div>
             <h1>Choose a new password</h1>
-            <p className="muted">At least 8 characters.</p>
+            <p className="muted">8 to 72 characters.</p>
           </div>
           {error && (
             <div className="alert alert-danger" role="alert">
@@ -65,10 +65,10 @@ export default function ResetPassword() {
             </div>
           )}
           <Field label="New password" error={error?.fieldErrors.password}>
-            <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} maxLength={128} autoComplete="new-password" autoFocus />
+            <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} maxLength={72} autoComplete="new-password" autoFocus />
           </Field>
           <Field label="Repeat new password" error={mismatch ? 'The passwords do not match' : undefined}>
-            <input className="input" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required autoComplete="new-password" />
+            <PasswordInput value={confirm} onChange={(e) => setConfirm(e.target.value)} required autoComplete="new-password" />
           </Field>
           <Button type="submit" variant="primary" size="lg" loading={busy} disabled={mismatch}>Save new password</Button>
         </form>

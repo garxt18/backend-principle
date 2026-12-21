@@ -1,16 +1,23 @@
 package com.backendprinciple.playground.lab;
 
+import com.backendprinciple.playground.activity.ActivityService;
 import com.backendprinciple.playground.common.error.ApiException;
 import com.backendprinciple.playground.lab.BuildOrderPlanner.Candidate;
 import com.backendprinciple.playground.lab.LabFileRepository.FileSummary;
 import com.backendprinciple.playground.lab.ZipProjectImporter.ImportedFile;
 import com.backendprinciple.playground.lab.insight.ProjectInsights;
 import com.backendprinciple.playground.lab.insight.ProjectSymbols;
+import com.backendprinciple.playground.user.User;
+import com.backendprinciple.playground.user.UserRepository;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -24,12 +31,27 @@ public class LabService {
     private final LabFileRepository files;
     private final LabFileProgressRepository progress;
     private final LabLineNoteRepository notes;
+    private final LabProjectShareRepository shares;
+    private final UserRepository users;
+    private final ActivityService activity;
     private final LineExplainer explainer;
     private final LabProperties props;
     private final Clock clock;
+    /**
+     * Finished analyses. The files of a project never change after the upload, so the result stays right; the cache is
+     * small because one result can be a few megabytes. Both are keyed by id and read only after the ownership check.
+     */
+    private final Cache<UUID, ProjectInsights.Insights> insightsCache =
+            Caffeine.newBuilder().maximumSize(20).expireAfterAccess(Duration.ofMinutes(15)).build();
+    private final Cache<UUID, ProjectSymbols.Symbols> symbolsCache =
+            Caffeine.newBuilder().maximumSize(300).expireAfterAccess(Duration.ofMinutes(15)).build();
 
     public LabService(LabProjectRepository projects, LabFileRepository files, LabFileProgressRepository progress,
-                      LabLineNoteRepository notes, LineExplainer explainer, LabProperties props, Clock clock) {
+                      LabLineNoteRepository notes, LabProjectShareRepository shares, UserRepository users,
+                      ActivityService activity, LineExplainer explainer, LabProperties props, Clock clock) {
+        this.shares = shares;
+        this.users = users;
+        this.activity = activity;
         this.notes = notes;
         this.projects = projects;
         this.files = files;
@@ -41,12 +63,22 @@ public class LabService {
 
     // ---- DTOs -------------------------------------------------------------------------------------
 
+    /**
+     * @param owned     the current user imported it, so they may delete and share it
+     * @param sharedBy  name of the owner when a friend shared it, otherwise null
+     * @param sourceUrl GitHub address it was imported from, or null
+     */
     public record ProjectDto(UUID id, String name, String description, boolean template, int fileCount,
-                             int totalLines, Instant createdAt, ProjectStack stack, String stackLabel) {
-        static ProjectDto from(LabProject p) {
-            return new ProjectDto(p.getId(), p.getName(), p.getDescription(), p.isTemplate(), p.getFileCount(),
-                    p.getTotalLines(), p.getCreatedAt(), p.getStack(), p.getStack().label());
-        }
+                             int totalLines, Instant createdAt, ProjectStack stack, String stackLabel, boolean owned,
+                             String sharedBy, String sourceUrl) {
+    }
+
+    private ProjectDto dto(LabProject p, UUID userId) {
+        boolean owned = userId.equals(p.getOwnerId());
+        String sharedBy = p.isTemplate() || owned ? null
+                : users.findById(p.getOwnerId()).map(User::getDisplayName).orElse("a friend");
+        return new ProjectDto(p.getId(), p.getName(), p.getDescription(), p.isTemplate(), p.getFileCount(),
+                p.getTotalLines(), p.getCreatedAt(), p.getStack(), p.getStack().label(), owned, sharedBy, p.getSourceUrl());
     }
 
     public record FileEntryDto(UUID id, String path, String language, FileLayer layer, String layerLabel,
@@ -78,7 +110,7 @@ public class LabService {
 
     @Transactional(readOnly = true)
     public List<ProjectDto> list(UUID userId) {
-        return projects.findVisibleTo(userId).stream().map(ProjectDto::from).toList();
+        return projects.findVisibleTo(userId).stream().map(p -> dto(p, userId)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -100,31 +132,32 @@ public class LabService {
         List<LayerDto> layers = entries.stream().map(FileEntryDto::layer).distinct()
                 .map(l -> new LayerDto(l, l.label(project.getStack()), l.why(project.getStack()))).toList();
         int percent = project.getTotalLines() == 0 ? 0 : Math.round(done * 100f / project.getTotalLines());
-        return new ProjectDetailDto(ProjectDto.from(project), done, percent, layers, entries);
+        return new ProjectDetailDto(dto(project, userId), done, percent, layers, entries);
     }
 
     /** How the whole project is put together: hosting, env vars, git, database, endpoints, AI, files, architecture. */
     @Transactional(readOnly = true)
     public ProjectInsights.Insights insights(UUID userId, UUID projectId) {
         LabProject project = visibleProject(userId, projectId);
-        List<ProjectInsights.Source> sources = files.findByProjectIdOrderByBuildOrder(projectId).stream()
-                .map(f -> new ProjectInsights.Source(f.getId().toString(), f.getPath(), f.getContent(), f.getLayer()))
-                .toList();
-        return ProjectInsights.analyze(sources, project.getStack());
+        return insightsCache.get(projectId, id -> ProjectInsights.analyze(sources(id), project.getStack()));
     }
 
     /** The names a file exports and every line in the project that uses them (for the study editor's impact view). */
     @Transactional(readOnly = true)
     public ProjectSymbols.Symbols symbols(UUID userId, UUID fileId) {
         LabFile f = visibleFile(userId, fileId);
-        return symbols(f.getProjectId(), f);
+        return symbols(f);
     }
 
-    ProjectSymbols.Symbols symbols(UUID projectId, LabFile f) {
-        List<ProjectInsights.Source> sources = files.findByProjectIdOrderByBuildOrder(projectId).stream()
-                .map(x -> new ProjectInsights.Source(x.getId().toString(), x.getPath(), x.getContent(), x.getLayer()))
+    /** For callers that have already checked the file is visible to the user. */
+    ProjectSymbols.Symbols symbols(LabFile f) {
+        return symbolsCache.get(f.getId(), id -> ProjectSymbols.symbols(sources(f.getProjectId()), id.toString()));
+    }
+
+    private List<ProjectInsights.Source> sources(UUID projectId) {
+        return files.findByProjectIdOrderByBuildOrder(projectId).stream()
+                .map(f -> new ProjectInsights.Source(f.getId().toString(), f.getPath(), f.getContent(), f.getLayer()))
                 .toList();
-        return ProjectSymbols.symbols(sources, f.getId().toString());
     }
 
     @Transactional(readOnly = true)
@@ -162,7 +195,7 @@ public class LabService {
     }
 
     private Map<Integer, String> notesOf(UUID userId, UUID fileId) {
-        Map<Integer, String> result = new java.util.TreeMap<>();
+        Map<Integer, String> result = new TreeMap<>();
         notes.findByUserIdAndFileIdOrderByLineNumber(userId, fileId).forEach(n -> result.put(n.getLineNumber(), n.getNote()));
         return result;
     }
@@ -197,17 +230,25 @@ public class LabService {
     }
 
     @Transactional
-    public ImportOutcome importProject(UUID userId, String name, String description,
+    public ImportOutcome importProject(UUID userId, String name, String description, String sourceUrl,
                                        ZipProjectImporter.ImportResult imported) {
-        if (projects.countByOwnerId(userId) >= props.maxProjectsPerUser()) {
-            throw ApiException.conflict("You can keep at most " + props.maxProjectsPerUser()
-                    + " projects - delete one first");
-        }
+        requireRoomForAnother(userId);
         if (imported.files().isEmpty()) {
             throw ApiException.badRequest("No source files found in the zip (.java, .yml, .xml, .sql, ...)");
         }
         LabProject project = saveProject(userId, null, name, description, LabProject.SourceKind.UPLOAD, imported.files());
-        return new ImportOutcome(ProjectDto.from(project), imported.skipped());
+        project.setSourceUrl(sourceUrl);
+        activity.record(userId, ActivityService.Kind.IMPORT, "Playground", project.getStack().label());
+        return new ImportOutcome(dto(project, userId), imported.skipped());
+    }
+
+    /** Also asked before a download from GitHub starts, so nobody waits for one that would be refused. */
+    @Transactional(readOnly = true)
+    public void requireRoomForAnother(UUID userId) {
+        if (projects.countByOwnerId(userId) >= props.maxProjectsPerUser()) {
+            throw ApiException.conflict("You can keep at most " + props.maxProjectsPerUser()
+                    + " projects - delete one first");
+        }
     }
 
     /** Shared by uploads and template seeding: classify, order, persist. */
@@ -238,6 +279,7 @@ public class LabService {
         LabProject p = projects.findById(projectId)
                 .filter(x -> !x.isTemplate() && x.getOwnerId().equals(userId))
                 .orElseThrow(() -> ApiException.notFound("Project"));
+        insightsCache.invalidate(projectId);
         projects.delete(p); // files and progress go with it (ON DELETE CASCADE)
     }
 
@@ -245,7 +287,8 @@ public class LabService {
 
     LabProject visibleProject(UUID userId, UUID projectId) {
         // Someone else's private project answers 404, not 403, so ids cannot be probed.
-        return projects.findById(projectId).filter(p -> p.isVisibleTo(userId))
+        return projects.findById(projectId)
+                .filter(p -> p.isTemplateOrOwnedBy(userId) || shares.existsByProjectIdAndUserId(projectId, userId))
                 .orElseThrow(() -> ApiException.notFound("Project"));
     }
 

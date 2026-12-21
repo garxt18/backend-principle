@@ -1,17 +1,20 @@
 import { clsx } from 'clsx';
-import { Check as CheckIcon, ChevronRight, Star as StarIcon } from 'lucide-react';
+import { Check as CheckIcon, ChevronRight, Eye, EyeOff } from 'lucide-react';
 import {
   forwardRef,
   useEffect,
   useId,
   useState,
   type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type KeyboardEvent,
   type ReactNode,
 } from 'react';
+import { Window } from '../site/Window';
 
 // ------------------------------------------------------------------------------------ Button
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'default' | 'primary' | 'ghost' | 'outline' | 'danger';
+  variant?: 'default' | 'primary' | 'glossy' | 'ghost' | 'outline' | 'danger';
   size?: 'sm' | 'md' | 'lg';
   icon?: boolean;
   loading?: boolean;
@@ -43,7 +46,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 });
 
 // ------------------------------------------------------------------------------------ Progress
-export function Progress({ value, className, tone }: { value: number; className?: string; tone?: 'success' }) {
+export function Progress({ value, label, className, tone }: { value: number; /** what is being measured, for screen readers */ label: string; className?: string; tone?: 'success' }) {
   // Start at 0 and grow on mount so every bar animates in.
   const [shown, setShown] = useState(0);
   useEffect(() => {
@@ -51,7 +54,7 @@ export function Progress({ value, className, tone }: { value: number; className?
     return () => cancelAnimationFrame(id);
   }, [value]);
   return (
-    <div className={clsx('progress', tone, className)} role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+    <div className={clsx('progress', tone, className)} role="progressbar" aria-label={label} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
       <span style={{ width: `${shown}%` }} />
     </div>
   );
@@ -85,19 +88,11 @@ export function Ring({ value, size = 96, stroke = 8, children, color }: { value:
   );
 }
 
-// ------------------------------------------------------------------------------------ Check & Star
+// ------------------------------------------------------------------------------------ Check
 export function Check({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button type="button" role="checkbox" aria-checked={checked} aria-label={label} className={clsx('check', checked && 'on')} onClick={() => onChange(!checked)}>
       <CheckIcon size={12} strokeWidth={3.5} />
-    </button>
-  );
-}
-
-export function Star({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button type="button" aria-pressed={on} aria-label={label} title={label} className={clsx('star', on && 'on')} onClick={() => onChange(!on)}>
-      <StarIcon size={17} />
     </button>
   );
 }
@@ -143,10 +138,20 @@ export function Accordion({
 
 // ------------------------------------------------------------------------------------ Chips (segmented control)
 export function Chips<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: ReactNode }[]; onChange: (v: T) => void; label: string }) {
+  // Like native radio buttons: Tab reaches the group once, the arrow keys move inside it.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const next = (options.findIndex((o) => o.value === value) + step + options.length) % options.length;
+    onChange(options[next]!.value);
+    (e.currentTarget.children[next] as HTMLElement).focus();
+  };
   return (
-    <div className="chips" role="radiogroup" aria-label={label}>
+    <div className="chips" role="radiogroup" aria-label={label} onKeyDown={onKeyDown}>
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={clsx('chip', value === o.value && 'active')} onClick={() => onChange(o.value)}>
+        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} tabIndex={value === o.value ? 0 : -1} className={clsx('chip', value === o.value && 'active')} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}
@@ -160,8 +165,19 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
     <label className="field">
       <span className="field-label">{label}</span>
       {children}
-      {error ? <span className="field-error">{error}</span> : hint ? <span className="field-hint">{hint}</span> : null}
+      {error ? <span className="field-error" role="alert">{error}</span> : hint ? <span className="field-hint">{hint}</span> : null}
     </label>
+  );
+}
+
+/** A password box with an eye: press it to read what you typed. */
+export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'className'>) {
+  const [shown, setShown] = useState(false);
+  return (
+    <span className="password">
+      <input {...props} className="input" type={shown ? 'text' : 'password'} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+      <button type="button" aria-label={shown ? 'Hide password' : 'Show password'} aria-pressed={shown} title={shown ? 'Hide password' : 'Show password'} onClick={() => setShown(!shown)}>{shown ? <EyeOff size={17} /> : <Eye size={17} />}</button>
+    </span>
   );
 }
 
@@ -196,35 +212,18 @@ export function Empty({ icon, title, children }: { icon?: ReactNode; title: stri
 }
 
 export function ErrorState({ error }: { error: unknown }) {
-  return <div className="alert alert-danger">{error instanceof Error ? error.message : 'Something went wrong.'}</div>;
+  return <div className="alert alert-danger" role="alert">{error instanceof Error ? error.message : 'Something went wrong.'}</div>;
 }
 
 // ------------------------------------------------------------------------------------ Confirm dialog
 export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onClose, danger }: { title: string; body: ReactNode; confirmLabel: string; onConfirm: () => void; onClose: () => void; danger?: boolean }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}>
-        <h3>{title}</h3>
-        <div className="muted" style={{ marginBottom: 18 }}>{body}</div>
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} autoFocus>{confirmLabel}</Button>
-        </div>
+    <Window title={title} onClose={onClose}>
+      <div className="muted" style={{ marginBottom: 20 }}>{body}</div>
+      <div className="row" style={{ justifyContent: 'flex-end' }}>
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>{confirmLabel}</Button>
       </div>
-    </div>
+    </Window>
   );
-}
-
-export function Difficulty({ value }: { value: string }) {
-  const label = value === 'EASY' ? 'Easy' : value === 'MEDIUM' ? 'Medium' : 'Hard';
-  return <span className={`diff diff-${value}`}>{label}</span>;
-}
-
-export function LangBadge({ lang }: { lang: 'HI' | 'EN' }) {
-  return <span className={clsx('badge', lang === 'HI' ? 'badge-warning' : 'badge-accent')}>{lang === 'HI' ? 'Hindi' : 'English'}</span>;
 }

@@ -74,7 +74,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
             MaxUploadSizeExceededException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
-                .body(problem(HttpStatus.CONTENT_TOO_LARGE, "upload_too_large", "The uploaded file is too large"));
+                .body(problem(HttpStatus.CONTENT_TOO_LARGE, "upload_too_large", "This zip is too large. Leave out node_modules, target and .git, or paste the GitHub link instead."));
     }
 
     static ProblemDetail problem(HttpStatus status, String code, String detail) {

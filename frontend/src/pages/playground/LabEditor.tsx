@@ -17,7 +17,7 @@ export default function LabEditor() {
   const { fileId = '' } = useParams();
   const file = useQuery({ queryKey: keys.labFile(fileId), queryFn: () => api<LabFile>(`/api/lab/files/${fileId}`), staleTime: 0, gcTime: 0 });
   if (file.isPending) return <div className="container"><PageSkeleton /></div>;
-  if (file.error) return <div className="container page"><ErrorState error={file.error} /></div>;
+  if (file.error && !file.data) return <div className="container page"><ErrorState error={file.error} /></div>;
   return <Editor key={fileId} file={file.data!} />;
 }
 
@@ -108,6 +108,15 @@ function Editor({ file }: { file: LabFile }) {
     if (mode === 'type') inputRef.current?.focus();
   }, [mode, cursor]);
 
+  // The code itself is one Tab stop; the arrow keys choose the line, in both modes.
+  const onCodeKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setSelected((s) => Math.max(0, Math.min(lines.length - 1, s + step)));
+  };
+
   // read mode: arrow keys move through lines
   useEffect(() => {
     if (mode !== 'read') return;
@@ -151,7 +160,7 @@ function Editor({ file }: { file: LabFile }) {
             </div>
             <div style={{ marginTop: 12 }}>
               <div className="row-between small"><span className="muted">{cursor} / {lines.length} lines</span><strong>{percent}%</strong></div>
-              <Progress value={percent} tone={done ? 'success' : undefined} className="progress-thin" />
+              <Progress label="Lines retyped" value={percent} tone={done ? 'success' : undefined} className="progress-thin" />
             </div>
           </div>
 
@@ -173,7 +182,8 @@ function Editor({ file }: { file: LabFile }) {
                   <span>Line {cursor + 1}</span>
                   <span className="row" style={{ gap: 6 }}><span className="kbd">Enter</span> next <span className="kbd">Esc</span> blind</span>
                 </div>
-                <div className="target" aria-live="polite">
+                <span className="sr-only" role="status">{matched ? 'Correct. Press Enter.' : ''}</span>
+                <div className="target">
                   {blind ? (
                     <span className="subtle">{matched ? 'Correct - press Enter' : `Type from memory · ${ok} characters correct so far`}</span>
                   ) : (
@@ -206,12 +216,14 @@ function Editor({ file }: { file: LabFile }) {
             )
           )}
 
-          <div className="code" ref={codeRef} role="list" aria-label="File content">
+          <div className="code" ref={codeRef} role="listbox" tabIndex={0} aria-label="Lines of this file. Up and down arrows move, the explanation follows." aria-activedescendant={`line-${selected}`} onKeyDown={onCodeKey}>
             {lines.map((line, i) => (
               <div
                 key={i}
                 data-line={i}
-                role="listitem"
+                id={`line-${i}`}
+                role="option"
+                aria-selected={i === selected}
                 className={clsx(
                   'code-line',
                   mode === 'type' && i < cursor && 'done',
@@ -315,7 +327,7 @@ function NotePanel({ fileId, line, value, onSaved }: { fileId: string; line: num
         <span className="card-title">Explain it in your own words</span>
         <p className="tiny subtle" style={{ marginTop: 2 }}>Line {line} · Hindi, Hinglish or English - whatever helps you remember.</p>
       </div>
-      <textarea className="textarea" rows={3} maxLength={5000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Yeh line kya karti hai aur kyun zaroori hai?" />
+      <textarea className="textarea" aria-label={`Your note on line ${line}`} rows={3} maxLength={5000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Yeh line kya karti hai aur kyun zaroori hai?" />
       <div className="row">
         <Button size="sm" variant="primary" disabled={!dirty} loading={busy} onClick={save}>Save note</Button>
         {value && <span className="tiny subtle">Saved · marked with a dot in the code</span>}

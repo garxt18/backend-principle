@@ -31,7 +31,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * Request security flow (roadmap Level 6):
+ * Request security flow (level 6 of docs/LEARNING_PATH.md):
  * <pre>
  * Client -> [BearerTokenAuthenticationFilter: validates JWT signature + expiry]
  *        -> [AuthorizationFilter: checks the URL rules below / @PreAuthorize]
@@ -55,7 +55,8 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/roadmap/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/contact").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/contact/messages").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         .requestMatchers("/error").permitAll()

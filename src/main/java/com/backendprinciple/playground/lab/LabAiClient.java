@@ -8,10 +8,14 @@ import com.anthropic.models.beta.messages.BetaMessage;
 import com.anthropic.models.beta.messages.BetaStopReason;
 import com.anthropic.models.beta.messages.BetaTextBlock;
 import com.anthropic.models.beta.messages.MessageCreateParams;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
@@ -27,12 +31,19 @@ public class LabAiClient {
 
     private final LabAiProperties props;
     private final ObjectMapper json;
-    private final RestClient gemini = RestClient.create("https://generativelanguage.googleapis.com");
+    private final RestClient gemini = geminiClient();
     private volatile AnthropicClient anthropic;
 
     public LabAiClient(LabAiProperties props, ObjectMapper json) {
         this.props = props;
         this.json = json;
+    }
+
+    /** With time limits: a provider that hangs must not keep the learner (and our connection) waiting forever. */
+    private static RestClient geminiClient() {
+        var http = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
+        http.setReadTimeout(Duration.ofSeconds(90));
+        return RestClient.builder().baseUrl("https://generativelanguage.googleapis.com").requestFactory(http).build();
     }
 
     public Answer ask(String system, String user) {
@@ -52,7 +63,7 @@ public class LabAiClient {
         BetaMessage message = claude().beta().messages().create(params);
         String text = message.content().stream()
                 .map(BetaContentBlock::text)
-                .flatMap(java.util.Optional::stream)
+                .flatMap(Optional::stream)
                 .map(BetaTextBlock::text)
                 .collect(Collectors.joining("\n"))
                 .strip();
@@ -65,7 +76,8 @@ public class LabAiClient {
         if (c == null) {
             synchronized (this) {
                 if (anthropic == null) {
-                    anthropic = AnthropicOkHttpClient.builder().apiKey(props.anthropicKey().strip()).build();
+                    anthropic = AnthropicOkHttpClient.builder().apiKey(props.anthropicKey().strip())
+                            .timeout(Duration.ofSeconds(120)).build();
                 }
                 c = anthropic;
             }

@@ -1,6 +1,8 @@
 package com.backendprinciple.playground.lab.insight;
 
+import com.backendprinciple.playground.lab.FileClassifier;
 import com.backendprinciple.playground.lab.FileLayer;
+import com.backendprinciple.playground.lab.JavaText;
 import com.backendprinciple.playground.lab.ProjectStack;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -42,7 +44,8 @@ public final class ProjectInsights {
     public record Insights(String stack, String stackLabel, Map<String, Integer> languages, List<Service> services,
                            List<EnvVar> envVars, GitCheck git, Database database, List<Endpoint> endpoints,
                            List<ApiCall> apiCalls, List<AiUse> ai, List<FileInfo> files, Architecture architecture,
-                           List<ProjectFlows.Flow> flows) {
+                           List<ProjectFlows.Flow> flows,
+                           ProjectStory.Story story) {
     }
 
     /** A platform the project runs on or talks to (Vercel, Render, Neon...), and how to work with it. */
@@ -125,8 +128,9 @@ public final class ProjectInsights {
         Architecture architecture = architecture(sources, stack, uses, apiCalls, database, ai);
 
         List<ProjectFlows.Flow> flows = ProjectFlows.flows(code, endpoints, apiCalls, database, uses);
+        ProjectStory.Story story = ProjectStory.tell(sources, stack, files, endpoints, apiCalls, database, ai, services);
         return new Insights(stack.name(), stack.label(), languages, services, envVars, git, database, endpoints, apiCalls,
-                ai, files, architecture, flows);
+                ai, files, architecture, flows, story);
     }
 
     static boolean isTest(Source s) {
@@ -149,10 +153,10 @@ public final class ProjectInsights {
         Set<String> documented = new HashSet<>();
         for (Source s : sources) {
             String name = fileName(s.path());
-            if (isEnvFile(name)) {
+            if (FileClassifier.isEnvFile(name)) {
                 Matcher m = DOTENV_KEY.matcher(s.content());
                 while (m.find()) {
-                    if (isExampleEnv(name)) {
+                    if (FileClassifier.isExampleEnv(name)) {
                         documented.add(m.group(1));
                     }
                     used.computeIfAbsent(m.group(1), k -> new TreeSet<>());
@@ -187,7 +191,7 @@ public final class ProjectInsights {
         boolean ignoresEnv = Pattern.compile("(?m)^\\s*/?(\\*\\.env|\\.env(\\*|\\.\\*|\\.local)?|\\.env\\*?)\\s*$").matcher(gitignore).find();
         boolean ignoresDeps = Pattern.compile("(?m)^\\s*/?(node_modules|target|build|dist|\\.next)/?\\s*$").matcher(gitignore).find();
         List<String> secretFiles = sources.stream().map(Source::path)
-                .filter(p -> isEnvFile(fileName(p)) && !isExampleEnv(fileName(p))).sorted().toList();
+                .filter(p -> FileClassifier.isEnvFile(fileName(p)) && !FileClassifier.isExampleEnv(fileName(p))).sorted().toList();
 
         List<String> advice = new ArrayList<>();
         if (!secretFiles.isEmpty()) {
@@ -211,11 +215,13 @@ public final class ProjectInsights {
     // =============================================================================================== database
 
     private static final Pattern CREATE_TABLE = Pattern.compile("(?i)create\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?[\"`]?(?:\\w+\\.)?[\"`]?(\\w+)[\"`]?\\s*\\(");
+    private static final Pattern DROP_TABLE = Pattern.compile("(?i)drop\\s+table\\s+(?:if\\s+exists\\s+)?([\\w\"`., \\t\\r\\n]+?)\\s*(?:cascade|restrict)?\\s*;");
+    private static final Pattern MIGRATION_NUMBER = Pattern.compile("^[Vv]?(\\d{1,18})");
     private static final Pattern ALTER_ADD = Pattern.compile("(?i)alter\\s+table\\s+(?:if\\s+exists\\s+)?[\"`]?(\\w+)[\"`]?\\s+add\\s+(?:column\\s+)?(?:if\\s+not\\s+exists\\s+)?[\"`]?(\\w+)[\"`]?\\s+([\\w() ,]+?)(?:\\s+(?:not\\s+null|null|default|references|unique|primary)|,|;|\\n)");
     private static final Pattern REFERENCES = Pattern.compile("(?i)references\\s+[\"`]?(\\w+)[\"`]?");
     private static final Pattern PRISMA_MODEL = Pattern.compile("(?s)\\bmodel\\s+(\\w+)\\s*\\{(.*?)\\n}");
     private static final Pattern PRISMA_PROVIDER = Pattern.compile("provider\\s*=\\s*\"(postgresql|mysql|sqlite|mongodb|sqlserver|cockroachdb)\"");
-    private static final Pattern JPA_ENTITY = Pattern.compile("@Entity\\b");
+    private static final Pattern JPA_ENTITY = FileClassifier.used("Entity");
     private static final Pattern JPA_TABLE = Pattern.compile("@Table\\s*\\(\\s*(?:name\\s*=\\s*)?\"(\\w+)\"");
     private static final Pattern JAVA_CLASS = Pattern.compile("\\b(?:class|record|interface|enum)\\s+(\\w+)");
     private static final Pattern JAVA_FIELD = Pattern.compile("(?m)^\\s*(?:@[\\w.]+(?:\\([^)]*\\))?\\s*)*(?:private|protected|public)\\s+(?!static|final\\s+static)(?:final\\s+)?([\\w<>, ?]+?)\\s+(\\w+)\\s*(?:=[^;]*)?;");
@@ -231,13 +237,16 @@ public final class ProjectInsights {
         List<String> notes = new ArrayList<>();
         String all = joinedManifests(sources);
 
+        // Migrations count in the order they run (V2 before V10), because a later one can delete a table again.
+        sources.stream().filter(s -> s.path().toLowerCase(Locale.ROOT).endsWith(".sql"))
+                .sorted(Comparator.comparingLong(ProjectInsights::migrationNumber)).forEach(s -> {
+                    parseSql(s, tables, relations);
+                    parseSqlObjects(s, objects);
+                });
         for (Source s : sources) {
             String lower = s.path().toLowerCase(Locale.ROOT);
             String c = s.content();
-            if (lower.endsWith(".sql")) {
-                parseSql(s, tables, relations);
-                parseSqlObjects(s, objects);
-            } else if (lower.endsWith(".prisma")) {
+            if (lower.endsWith(".prisma")) {
                 access.add("Prisma");
                 Matcher prov = PRISMA_PROVIDER.matcher(c);
                 if (prov.find()) {
@@ -377,8 +386,30 @@ public final class ProjectInsights {
         };
     }
 
+    private static long migrationNumber(Source s) {
+        Matcher m = MIGRATION_NUMBER.matcher(FileClassifier.fileName(s.path()));
+        return m.find() ? Long.parseLong(m.group(1)) : Long.MAX_VALUE;
+    }
+
+    /** Only tables of earlier files are removed: a file that creates and drops the same table usually holds its own undo. */
+    private static void removeDropped(String path, String sql, Map<String, Table> tables, List<Relation> relations) {
+        if (path.toLowerCase(Locale.ROOT).matches(".*(down|rollback|undo|revert).*|(.*/)?U\\d+__.*")) {
+            return;
+        }
+        Matcher m = DROP_TABLE.matcher(sql);
+        while (m.find()) {
+            for (String name : m.group(1).split(",")) {
+                String plain = name.replaceAll("[\"`]", "").strip().toLowerCase(Locale.ROOT);
+                String table = plain.substring(plain.lastIndexOf('.') + 1);
+                tables.remove(table);
+                relations.removeIf(r -> r.from().equals(table) || r.to().equals(table));
+            }
+        }
+    }
+
     private static void parseSql(Source s, Map<String, Table> tables, List<Relation> relations) {
         String c = stripSqlComments(s.content());
+        removeDropped(s.path(), c, tables, relations);
         Matcher m = CREATE_TABLE.matcher(c);
         while (m.find()) {
             String table = m.group(1).toLowerCase(Locale.ROOT);
@@ -512,7 +543,9 @@ public final class ProjectInsights {
 
     // =============================================================================================== endpoints
 
-    private static final Pattern SPRING_CLASS_MAPPING = Pattern.compile("@RequestMapping\\s*\\(\\s*(?:value\\s*=\\s*|path\\s*=\\s*)?\"([^\"]*)\"");
+    private static final Pattern SPRING_CLASS_MAPPING = Pattern.compile("@RequestMapping\\s*\\(([^)]*)\\)");
+    /** The path among an annotation's arguments: the unnamed value, or value = / path =, but not produces = or params =. */
+    private static final Pattern MAPPING_PATH = Pattern.compile("(?:^|\\b(?:value|path)\\s*=)\\s*\\{?\\s*\"([^\"]*)\"");
     private static final Pattern SPRING_METHOD_MAPPING = Pattern.compile("@(Get|Post|Put|Patch|Delete|Request)Mapping\\b(?:\\s*\\(([^)]*)\\))?"
             + "(?:\\s*@\\w+(?:\\s*\\([^)]*\\))?)*\\s*(?:(?:public|protected|private|static|final)\\s+)*[\\w<>\\[\\],.? ]+?\\s+(\\w+)\\s*\\(");
     private static final Pattern EXPRESS_ROUTE = Pattern.compile("\\b(app|router|\\w+Router|server|fastify)\\.(get|post|put|patch|delete|all)\\s*\\(\\s*[`'\"]([^`'\"]+)[`'\"]");
@@ -531,17 +564,17 @@ public final class ProjectInsights {
             String c = s.content();
             String p = s.path();
             if (p.endsWith(".java") && Pattern.compile("@(Rest)?Controller\\b").matcher(c).find()) {
+                c = JavaText.withoutComments(c);
                 int classAt = indexOfClass(c);
                 Matcher cm = SPRING_CLASS_MAPPING.matcher(c);
-                String prefix = cm.find() && cm.start() < classAt ? cm.group(1) : "";
+                String prefix = cm.find() && cm.start() < classAt ? mappingPath(cm.group(1)) : "";
                 Matcher m = SPRING_METHOD_MAPPING.matcher(c);
                 int from = classAt;
                 while (m.find(from)) {
                     from = m.end();
                     String args = m.group(2) == null ? "" : m.group(2);
                     String method = m.group(1).equals("Request") ? requestMethod(args) : m.group(1).toUpperCase(Locale.ROOT);
-                    Matcher path = Pattern.compile("\"([^\"]*)\"").matcher(args);
-                    out.add(new Endpoint(method, joinPath(prefix, path.find() ? path.group(1) : ""), p, m.group(3)));
+                    out.add(new Endpoint(method, joinPath(prefix, mappingPath(args)), p, m.group(3)));
                 }
             } else if (p.matches(".*\\.(ts|tsx|js|jsx|mjs|cjs)$") && USE_SERVER_TOP.matcher(c).find()) {
                 Matcher a = EXPORTED_FUNCTION.matcher(c);
@@ -703,7 +736,7 @@ public final class ProjectInsights {
         Set<String> names = new HashSet<>();
         sources.forEach(s -> names.add(fileName(s.path())));
         String manifests = joinedManifests(sources);
-        String configText = sources.stream().filter(s -> isExampleEnv(fileName(s.path())) || fileName(s.path()).startsWith("application")
+        String configText = sources.stream().filter(s -> FileClassifier.isExampleEnv(fileName(s.path())) || fileName(s.path()).startsWith("application")
                 || s.path().endsWith(".yaml") || s.path().endsWith(".toml") || s.path().endsWith(".json")).map(Source::content)
                 .reduce("", (a, b) -> a + "\n" + b);
 
@@ -807,14 +840,11 @@ public final class ProjectInsights {
                 javaClasses.putIfAbsent(fileName(s.path()).replaceFirst("\\.(java|kt)$", ""), s.path());
             }
         }
-        Pattern classRef = javaClasses.isEmpty() ? null
-                : Pattern.compile("\\b(" + String.join("|", javaClasses.keySet().stream().filter(n -> n.length() > 2).sorted(Comparator.comparing(String::length).reversed()).toList()) + ")\\b");
         for (Source s : sources) {
             Set<String> uses = new TreeSet<>();
-            if ((s.path().endsWith(".java") || s.path().endsWith(".kt")) && classRef != null) {
-                Matcher m = classRef.matcher(stripJavaComments(s.content()));
-                while (m.find()) {
-                    String target = javaClasses.get(m.group(1));
+            if (s.path().endsWith(".java") || s.path().endsWith(".kt")) {
+                for (String name : JavaText.identifiers(s.content())) {
+                    String target = javaClasses.get(name);
                     if (target != null && !target.equals(s.path())) {
                         uses.add(target);
                     }
@@ -943,8 +973,8 @@ public final class ProjectInsights {
             out.append("Lists the npm packages the project needs and its scripts (dev, build, start)");
         } else if (name.equals("pom.xml") || name.startsWith("build.gradle")) {
             out.append("Declares the Java version and every library (dependency) the project uses");
-        } else if (isEnvFile(name)) {
-            out.append(isExampleEnv(name) ? "Template of the environment variables the app needs, with the values left empty"
+        } else if (FileClassifier.isEnvFile(name)) {
+            out.append(FileClassifier.isExampleEnv(name) ? "Template of the environment variables the app needs, with the values left empty"
                     : "Real environment variables (secrets) - should never be pushed to GitHub");
         } else if (name.equals(".gitignore")) {
             out.append("Tells git which files never to commit (secrets, dependencies, build output)");
@@ -1117,14 +1147,6 @@ public final class ProjectInsights {
         return slash >= 0 ? path.substring(slash + 1) : path;
     }
 
-    private static boolean isEnvFile(String name) {
-        return name.equals(".env") || name.startsWith(".env.") || name.endsWith(".env");
-    }
-
-    private static boolean isExampleEnv(String name) {
-        return name.matches("(?i).*\\.(example|sample|template|dist|defaults)$") || name.contains("example");
-    }
-
     private static String language(String path) {
         String name = fileName(path).toLowerCase(Locale.ROOT);
         int dot = name.lastIndexOf('.');
@@ -1150,7 +1172,7 @@ public final class ProjectInsights {
         for (Source s : sources) {
             String n = fileName(s.path());
             if (n.equals("package.json") || n.equals("pom.xml") || n.startsWith("build.gradle") || n.startsWith("application")
-                    || isExampleEnv(n) || n.endsWith(".prisma")) {
+                    || FileClassifier.isExampleEnv(n) || n.endsWith(".prisma")) {
                 b.append(s.content()).append('\n');
             }
         }
@@ -1177,9 +1199,6 @@ public final class ProjectInsights {
         return sql.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("--[^\\n]*", " ");
     }
 
-    private static String stripJavaComments(String code) {
-        return code.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("//[^\\n]*", " ").replaceAll("(?m)^\\s*(import|package)\\s[^;]*;", " ");
-    }
 
     private static int matchingParen(String s, int open) {
         int depth = 0;
@@ -1225,6 +1244,11 @@ public final class ProjectInsights {
     private static int indexOfClass(String c) {
         Matcher m = Pattern.compile("\\b(class|record|interface)\\s+\\w+").matcher(c);
         return m.find() ? m.start() : 0;
+    }
+
+    private static String mappingPath(String args) {
+        Matcher m = MAPPING_PATH.matcher(args);
+        return m.find() ? m.group(1) : "";
     }
 
     private static String requestMethod(String args) {
